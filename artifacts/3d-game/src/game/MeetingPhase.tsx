@@ -213,7 +213,7 @@ export function MeetingPhase() {
     setQTEKey(key);
     setShowQTE(true);
     setQTESuccess(null);
-    qteTimeout.current = setTimeout(() => { setShowQTE(false); setQTESuccess(false); }, 1500);
+    qteTimeout.current = setTimeout(() => { setShowQTE(false); setQTESuccess(false); }, 1000);
   }, []);
 
   useEffect(() => {
@@ -227,7 +227,7 @@ export function MeetingPhase() {
           triggerQTE();
         }
       }
-    }, 2800);
+    }, 1800);
     return () => clearInterval(interval);
   }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading]);
 
@@ -292,7 +292,7 @@ export function MeetingPhase() {
     if (!normalizedLine || aiLoading) return;
     autoAdvanceTimer.current = setTimeout(() => {
       advanceScript();
-    }, 3500);
+    }, 1800);
     return () => { if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current); };
   }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream]);
 
