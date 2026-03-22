@@ -39,21 +39,39 @@ artifacts-monorepo/
 
 ## Talent Acquisition Simulator (3D Game)
 
-A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama built with React Three Fiber.
+A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama built with React Three Fiber. Player grows "Quiet Valley Tech" from 12 to 200 employees across 12 story weeks.
 
 ### Game Architecture
-- **State management**: Zustand store (`src/game/store.ts`)
-- **Game data**: Candidate/interview data, meeting scripts (`src/game/data.ts`)
-- **3D Environment**: Office with desk area, meeting room, interview room (`src/game/OfficeEnvironment.tsx`)
-- **Camera**: Smooth lerp-based camera transitions between rooms (`src/game/CameraController.tsx`)
+- **State management**: Zustand store (`src/game/store.ts`) - Full game state with perks, achievements, legal events, save/load
+- **Game data**: `src/game/data.ts` - Candidate pools, meeting scripts (6 rotating sets), legal events (8), interview dialogues, endings (5), lore codex
+- **3D Environment**: `src/game/OfficeEnvironment.tsx` - Office with desk area, meeting room, interview room, break room, HR hallway, cat bowl, day/night lighting
+- **Camera**: `src/game/CameraController.tsx` - Smooth lerp-based transitions, camera shake on objections
 
 ### Game Phases (core loop)
-1. **Title Screen** (`TitleScreen.tsx`) - Game intro
-2. **Desk Phase** (`DeskPhase.tsx`) - Email client, candidate pipeline, job posting
-3. **Meeting Phase** (`MeetingPhase.tsx`) - QTE focus mechanic, retain key facts as evidence
-4. **Interview Phase** (`InterviewPhase.tsx`) - Phoenix Wright-style dialogue with evidence board, objection system, relationship meter
-5. **Wrap-up Phase** (`WrapupPhase.tsx`) - Daily metrics review, pipeline summary
-6. **Game Over** (`GameOverScreen.tsx`) - Win/lose conditions
+1. **Title Screen** (`TitleScreen.tsx`) - Start, Load Save, New Game+
+2. **Desk Phase** (`DeskPhase.tsx`) - Email client (with reply options affecting morale), candidate pipeline (search/filter/archive), job posting (generates real candidates), daily email spawner, follow-up emails, tutorial overlay
+3. **Meeting Phase** (`MeetingPhase.tsx`) - QTE focus mechanic, daydream bonus QTE, "nodded off" failure state, memory match mini-panel, 6 rotating meeting script sets, meditation perk slows focus drain, tutorial overlay
+4. **Interview Phase** (`InterviewPhase.tsx`) - Phoenix Wright-style dialogue with evidence board, objection system (camera shake), relationship meter, salary negotiation mini-game with counter-offers, post-interview debrief UI, inappropriate flag system (3 flags = HR event), tutorial overlay, generic interview generator for dynamically generated candidates
+5. **Wrap-up Phase** (`WrapupPhase.tsx`) - Daily metrics review, pipeline summary, perk shop (8 perks), legal events deck (8 events), weekly score calculator, save game, new candidate spawning at end of week
+6. **Game Over** (`GameOverScreen.tsx`) - 5 narrative endings, achievements panel (12), lore codex, credits screen, New Game+ option
+7. **Pause Menu** (`PauseMenu.tsx`) - Tabbed: perks, achievements, codex, save, quit to title
+
+### Key Systems
+- **Perks** (8): Premium Coffee, Legal Advisor, Speed Reader, Networking Pro, Meditation App, Interview Coach, Salary Intel, HR Shield
+- **Achievements** (12): First Hire, Stayed Awake, Perfect Interview, Budget Hawk, Clean Record, Full House, The Bowl Spilled, etc.
+- **Legal Events** (8): Discrimination Complaint, Salary Leak, Candidate Walkout, EEOC Investigation, Class Action Threat, etc.
+- **Endings** (5): Perfect Recruiter, Mission Accomplished, Good Enough, Quietly Let Go, The Bowl Spilled
+- **Save/Load**: localStorage key `tas-save`, `hasSave()` is a function
+- **New Game+**: Keeps perks/achievements, harder candidates, smaller budget ($400K)
+
+### Important Store Patterns
+- `getPerkEffect(effectName)` checks `perks.some(p => p.unlocked && p.effect === effectName)`
+- `getFilteredCandidates()` excludes archived candidates and applies search query
+- `setPhase("paused")` stores `previousPhase` for resume
+- Camera shake dispatched via `window.dispatchEvent(new Event("camera-shake"))`
+- `generateCandidates()` in data.ts uses a module-level counter (`candidateCounter`) for unique IDs
+- `getInterviewDialogue(candidateId)` returns handcrafted dialogues for c1-c5, generates generic ones for dynamic candidates
+- `getMeetingForWeek(week)` rotates through 6 meeting sets
 
 ### Key Dependencies
 - `three`, `@react-three/fiber`, `@react-three/drei` - 3D rendering
@@ -91,12 +109,12 @@ Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` 
 
 Talent Acquisition Simulator - React Three Fiber 3D game.
 
-- Entry: `src/main.tsx` → `src/App.tsx` → `src/game/Game.tsx`
+- Entry: `src/main.tsx` -> `src/App.tsx` -> `src/game/Game.tsx`
 - Game store: `src/game/store.ts` (Zustand)
-- Game data: `src/game/data.ts` (candidates, dialogues, meeting scripts)
+- Game data: `src/game/data.ts` (candidates, dialogues, meeting scripts, legal events, endings)
 - 3D scene: `src/game/OfficeEnvironment.tsx`
 - Camera: `src/game/CameraController.tsx`
-- UI overlays: `DeskPhase.tsx`, `MeetingPhase.tsx`, `InterviewPhase.tsx`, `WrapupPhase.tsx`, `HUD.tsx`, `TitleScreen.tsx`, `GameOverScreen.tsx`
+- UI overlays: `DeskPhase.tsx`, `MeetingPhase.tsx`, `InterviewPhase.tsx`, `WrapupPhase.tsx`, `HUD.tsx`, `TitleScreen.tsx`, `GameOverScreen.tsx`, `PauseMenu.tsx`
 
 ### `lib/db` (`@workspace/db`)
 

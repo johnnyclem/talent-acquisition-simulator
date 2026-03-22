@@ -6,7 +6,7 @@ import { useGameStore } from "./store";
 function Floor() {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow>
-      <planeGeometry args={[40, 30]} />
+      <planeGeometry args={[60, 50]} />
       <meshStandardMaterial color="#8b8680" />
     </mesh>
   );
@@ -16,20 +16,20 @@ function Walls() {
   const wallColor = "#e8e0d8";
   return (
     <group>
-      <mesh position={[0, 3, -15]} receiveShadow>
-        <boxGeometry args={[40, 6, 0.3]} />
+      <mesh position={[0, 3, -24]} receiveShadow>
+        <boxGeometry args={[60, 6, 0.3]} />
         <meshStandardMaterial color={wallColor} />
       </mesh>
-      <mesh position={[0, 3, 15]} receiveShadow>
-        <boxGeometry args={[40, 6, 0.3]} />
+      <mesh position={[0, 3, 20]} receiveShadow>
+        <boxGeometry args={[60, 6, 0.3]} />
         <meshStandardMaterial color={wallColor} />
       </mesh>
-      <mesh position={[-20, 3, 0]} receiveShadow>
-        <boxGeometry args={[0.3, 6, 30]} />
+      <mesh position={[-30, 3, -2]} receiveShadow>
+        <boxGeometry args={[0.3, 6, 44]} />
         <meshStandardMaterial color={wallColor} />
       </mesh>
-      <mesh position={[20, 3, 0]} receiveShadow>
-        <boxGeometry args={[0.3, 6, 30]} />
+      <mesh position={[30, 3, -2]} receiveShadow>
+        <boxGeometry args={[0.3, 6, 44]} />
         <meshStandardMaterial color={wallColor} />
       </mesh>
 
@@ -52,6 +52,20 @@ function Walls() {
       </mesh>
       <mesh position={[6.5, 3, 5]} receiveShadow>
         <boxGeometry args={[0.2, 6, 10]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+
+      <mesh position={[-18, 3, -2]} receiveShadow>
+        <boxGeometry args={[0.2, 6, 16]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+      <mesh position={[-18, 3, -10]} receiveShadow>
+        <boxGeometry args={[24, 6, 0.2]} />
+        <meshStandardMaterial color={wallColor} />
+      </mesh>
+
+      <mesh position={[18, 3, -2]} receiveShadow>
+        <boxGeometry args={[0.2, 6, 16]} />
         <meshStandardMaterial color={wallColor} />
       </mesh>
     </group>
@@ -146,7 +160,6 @@ function InterviewSetup() {
       ))}
       <Chair position={[0, 0, -1.2]} rotation={0} />
       <Chair position={[0, 0, 1.2]} rotation={Math.PI} />
-
       <mesh position={[-2.5, 1.5, 0]} castShadow>
         <boxGeometry args={[0.05, 2, 1.5]} />
         <meshStandardMaterial color="#f5f0e8" />
@@ -163,6 +176,91 @@ function InterviewSetup() {
         <boxGeometry args={[0.02, 0.25, 0.25]} />
         <meshStandardMaterial color="#33aa55" />
       </mesh>
+    </group>
+  );
+}
+
+function BreakRoom() {
+  return (
+    <group position={[-24, 0, -5]}>
+      <mesh position={[0, 0.75, 0]} castShadow>
+        <boxGeometry args={[1.5, 0.05, 0.8]} />
+        <meshStandardMaterial color="#ddd" />
+      </mesh>
+      {[[-0.65, 0.375, -0.3], [0.65, 0.375, -0.3], [-0.65, 0.375, 0.3], [0.65, 0.375, 0.3]].map((pos, i) => (
+        <mesh key={i} position={pos as [number, number, number]}>
+          <boxGeometry args={[0.04, 0.75, 0.04]} />
+          <meshStandardMaterial color="#999" />
+        </mesh>
+      ))}
+
+      <mesh position={[0, 1.1, 0]} castShadow>
+        <boxGeometry args={[0.4, 0.6, 0.3]} />
+        <meshStandardMaterial color="#2a2a2a" />
+      </mesh>
+      <mesh position={[0, 1.3, 0.16]}>
+        <sphereGeometry args={[0.05]} />
+        <meshStandardMaterial color="#cc3333" emissive="#cc0000" emissiveIntensity={0.5} />
+      </mesh>
+
+      <mesh position={[-2, 0.4, -2]} castShadow>
+        <boxGeometry args={[1.8, 0.8, 0.8]} />
+        <meshStandardMaterial color="#556677" />
+      </mesh>
+
+      <mesh position={[2, 0.4, 0]} castShadow>
+        <boxGeometry args={[2, 0.05, 1]} />
+        <meshStandardMaterial color="#8b7a5a" />
+      </mesh>
+      {[[-0.8, 0.2, -0.4], [0.8, 0.2, -0.4], [-0.8, 0.2, 0.4], [0.8, 0.2, 0.4]].map((pos, i) => (
+        <mesh key={i} position={[pos[0] + 2, pos[1], pos[2]]} castShadow>
+          <boxGeometry args={[0.06, 0.4, 0.06]} />
+          <meshStandardMaterial color="#6a5a3a" />
+        </mesh>
+      ))}
+      <Chair position={[1, 0, 0]} rotation={Math.PI / 2} />
+      <Chair position={[3, 0, 0]} rotation={-Math.PI / 2} />
+
+      <mesh position={[0, 0.78, 2]}>
+        <cylinderGeometry args={[0.08, 0.06, 0.12, 8]} />
+        <meshStandardMaterial color="#ddb88a" />
+      </mesh>
+
+      <mesh position={[-3, 2.5, -3.5]} castShadow>
+        <boxGeometry args={[2, 1.2, 0.05]} />
+        <meshStandardMaterial color="#334455" />
+      </mesh>
+    </group>
+  );
+}
+
+function HRHallway() {
+  return (
+    <group position={[24, 0, -5]}>
+      <mesh position={[0, 2.5, -3.5]} castShadow>
+        <boxGeometry args={[3, 1.5, 0.05]} />
+        <meshStandardMaterial color="#f5f0e8" />
+      </mesh>
+      <mesh position={[0, 2.8, -3.45]}>
+        <boxGeometry args={[2.5, 0.3, 0.02]} />
+        <meshStandardMaterial color="#2a4a6a" />
+      </mesh>
+
+      {[0, 1, 2].map((i) => (
+        <group key={i} position={[0, 0, i * 2.5 - 2]}>
+          <mesh position={[-2, 0.4, 0]} castShadow>
+            <boxGeometry args={[1, 0.8, 0.4]} />
+            <meshStandardMaterial color="#3a3a3a" />
+          </mesh>
+        </group>
+      ))}
+
+      <mesh position={[2, 0.75, 0]} castShadow>
+        <boxGeometry args={[1.5, 0.05, 0.8]} />
+        <meshStandardMaterial color="#7a5a3a" />
+      </mesh>
+      <Chair position={[2, 0, 1]} rotation={Math.PI} />
+      <Chair position={[2, 0, -1]} rotation={0} />
     </group>
   );
 }
@@ -193,38 +291,35 @@ function CoffeeMachine() {
 }
 
 function CeilingLights() {
+  const phase = useGameStore((s) => s.phase);
+  const day = useGameStore((s) => s.day);
+
+  const timeOfDay = phase === "desk" ? 0.3 : phase === "meeting" ? 0.5 : phase === "interview" ? 0.7 : 0.9;
+  const warmth = 0.3 + timeOfDay * 0.3;
+
   const positions: [number, number, number][] = useMemo(
     () => [
-      [-10, 5.8, -5],
-      [0, 5.8, -5],
-      [10, 5.8, -5],
-      [-10, 5.8, 5],
-      [0, 5.8, 5],
-      [10, 5.8, 5],
-      [-10, 5.8, 0],
-      [0, 5.8, 0],
-      [10, 5.8, 0],
+      [-10, 5.8, -5], [0, 5.8, -5], [10, 5.8, -5],
+      [-10, 5.8, 5], [0, 5.8, 5], [10, 5.8, 5],
+      [-10, 5.8, 0], [0, 5.8, 0], [10, 5.8, 0],
+      [-24, 5.8, -5], [24, 5.8, -5],
     ],
     []
   );
 
   return (
     <group>
-      <mesh position={[0, 6, 0]}>
-        <boxGeometry args={[40, 0.1, 30]} />
+      <mesh position={[0, 6, -2]}>
+        <boxGeometry args={[60, 0.1, 50]} />
         <meshStandardMaterial color="#f0ece4" />
       </mesh>
       {positions.map((pos, i) => (
         <group key={i}>
           <mesh position={pos}>
             <boxGeometry args={[2, 0.05, 0.4]} />
-            <meshStandardMaterial
-              color="#ffffff"
-              emissive="#ffffee"
-              emissiveIntensity={0.4}
-            />
+            <meshStandardMaterial color="#ffffff" emissive="#ffffee" emissiveIntensity={0.3 + warmth * 0.2} />
           </mesh>
-          <pointLight position={[pos[0], pos[1] - 0.1, pos[2]]} intensity={0.3} distance={8} color="#fffde8" />
+          <pointLight position={[pos[0], pos[1] - 0.1, pos[2]]} intensity={0.25 + warmth * 0.1} distance={8} color="#fffde8" />
         </group>
       ))}
     </group>
@@ -277,27 +372,38 @@ function DeskLamp({ position }: { position: [number, number, number] }) {
       </mesh>
       <mesh position={[0, 0.4, 0]} castShadow>
         <coneGeometry args={[0.12, 0.1, 8]} />
-        <meshStandardMaterial
-          color="#f5e6c8"
-          emissive="#ffeeaa"
-          emissiveIntensity={intensity * 0.3}
-        />
+        <meshStandardMaterial color="#f5e6c8" emissive="#ffeeaa" emissiveIntensity={intensity * 0.3} />
       </mesh>
       <pointLight position={[0, 0.35, 0]} intensity={intensity} distance={3} color="#ffe8b0" />
     </group>
   );
 }
 
+function CatBowl() {
+  return (
+    <group position={[-23, 0, -1]}>
+      <mesh position={[0, 0.06, 0]} castShadow>
+        <cylinderGeometry args={[0.15, 0.12, 0.08, 12]} />
+        <meshStandardMaterial color="#8888aa" />
+      </mesh>
+      <mesh position={[0, 0.09, 0]}>
+        <cylinderGeometry args={[0.12, 0.12, 0.02, 12]} />
+        <meshStandardMaterial color="#aabbcc" />
+      </mesh>
+    </group>
+  );
+}
+
 function FloatingParticles() {
   const particlesRef = useRef<THREE.Points>(null);
-  const count = 50;
+  const count = 80;
 
   const positions = useMemo(() => {
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 30;
+      arr[i * 3] = (Math.random() - 0.5) * 50;
       arr[i * 3 + 1] = Math.random() * 5 + 0.5;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 20;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 40;
     }
     return arr;
   }, []);
@@ -316,15 +422,25 @@ function FloatingParticles() {
   return (
     <points ref={particlesRef}>
       <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          count={count}
-          array={positions}
-          itemSize={3}
-        />
+        <bufferAttribute attach="attributes-position" count={count} array={positions} itemSize={3} args={[positions, 3]} />
       </bufferGeometry>
       <pointsMaterial size={0.03} color="#e8dcc8" transparent opacity={0.4} />
     </points>
+  );
+}
+
+function DayNightLighting() {
+  const phase = useGameStore((s) => s.phase);
+  const timeOfDay = phase === "desk" ? 0.3 : phase === "meeting" ? 0.5 : phase === "interview" ? 0.7 : phase === "wrapup" ? 0.9 : 0.5;
+  const ambientIntensity = 0.2 + (1 - Math.abs(timeOfDay - 0.5) * 2) * 0.15;
+  const sunIntensity = 0.3 + (1 - timeOfDay) * 0.3;
+  const sunColor = timeOfDay < 0.5 ? "#fff8e0" : timeOfDay < 0.8 ? "#ffe0b0" : "#ffb070";
+
+  return (
+    <>
+      <ambientLight intensity={ambientIntensity} />
+      <directionalLight position={[10 - timeOfDay * 5, 10, 5]} intensity={sunIntensity} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048} color={sunColor} />
+    </>
   );
 }
 
@@ -352,22 +468,20 @@ export function OfficeEnvironment() {
 
       <InterviewSetup />
 
+      <BreakRoom />
+      <HRHallway />
+      <CatBowl />
+
       <CoffeeMachine />
       <Plant position={[-5, 0, 0]} />
       <Plant position={[5, 0, 0]} />
-      <Plant position={[-19, 0, -14]} />
-      <Plant position={[19, 0, 14]} />
+      <Plant position={[-29, 0, -23]} />
+      <Plant position={[29, 0, 19]} />
+      <Plant position={[-18, 0, -9]} />
+      <Plant position={[18, 0, -9]} />
 
       <FloatingParticles />
-
-      <ambientLight intensity={0.3} />
-      <directionalLight
-        position={[10, 10, 5]}
-        intensity={0.5}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-      />
+      <DayNightLighting />
     </group>
   );
 }
