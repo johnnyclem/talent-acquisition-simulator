@@ -88,15 +88,27 @@ function EmailClient() {
 }
 
 function CandidatePipeline() {
-  const candidates = useGameStore((s) => s.getFilteredCandidates());
+  const allCandidates = useGameStore((s) => s.candidates);
+  const searchQuery = useGameStore((s) => s.searchQuery);
   const setCandidateStatus = useGameStore((s) => s.setCandidateStatus);
   const archiveCandidate = useGameStore((s) => s.archiveCandidate);
-  const searchQuery = useGameStore((s) => s.searchQuery);
   const setSearchQuery = useGameStore((s) => s.setSearchQuery);
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  const filtered = statusFilter === "all" ? candidates : candidates.filter((c) => c.status === statusFilter);
+  const active = allCandidates.filter((c) => c.status !== "archived");
+  const searched = searchQuery.trim()
+    ? (() => {
+        const q = searchQuery.toLowerCase();
+        return active.filter(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.role.toLowerCase().includes(q) ||
+            c.skills.some((s) => s.toLowerCase().includes(q))
+        );
+      })()
+    : active;
+  const filtered = statusFilter === "all" ? searched : searched.filter((c) => c.status === statusFilter);
 
   return (
     <div style={{ padding: 16, overflowY: "auto", height: "100%" }}>
