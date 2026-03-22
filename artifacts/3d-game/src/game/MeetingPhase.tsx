@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useGameStore } from "./store";
 import { MEETING_SPEAKERS, getMeetingForWeek } from "./data";
+import { generateMeetingLine, speakLine, stopAudio, type AIMeetingLine } from "./aiDialogue";
 
 function MemoryMatchPanel({ facts, onMatch, onClose }: {
   facts: { id: string; text: string; speakerIndex: number }[];
@@ -79,14 +80,27 @@ export function MeetingPhase() {
   const meetingFacts = useGameStore((s) => s.meetingFacts);
   const resetForNewDay = useGameStore((s) => s.resetForNewDay);
   const week = useGameStore((s) => s.week);
+  const day = useGameStore((s) => s.day);
+  const employees = useGameStore((s) => s.employees);
+  const budget = useGameStore((s) => s.budget);
+  const morale = useGameStore((s) => s.morale);
+  const legalScore = useGameStore((s) => s.legalScore);
   const getPerkEffect = useGameStore((s) => s.getPerkEffect);
   const showTutorial = useGameStore((s) => s.showTutorial);
   const tutorialType = useGameStore((s) => s.tutorialType);
   const setShowTutorial = useGameStore((s) => s.setShowTutorial);
   const setTutorialType = useGameStore((s) => s.setTutorialType);
+  const audioMuted = useGameStore((s) => s.audioMuted);
+  const audioVolume = useGameStore((s) => s.audioVolume);
 
-  const meeting = getMeetingForWeek(week);
-  const script = meeting.script;
+  const staticMeeting = getMeetingForWeek(week);
+  const staticScript = staticMeeting.script;
+
+  const [aiMode, setAiMode] = useState(true);
+  const [aiLines, setAiLines] = useState<{ speakerIndex: number; text: string; factId: string | null }[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiFacts, setAiFacts] = useState<{ id: string; text: string; category: string; retained: boolean; speakerIndex: number }[]>([]);
+  const aiFactCounter = useRef(0);
 
   const [scriptIndex, setScriptIndex] = useState(0);
   const [showQTE, setShowQTE] = useState(false);
@@ -102,19 +116,91 @@ export function MeetingPhase() {
   const [showTutorialOverlay, setShowTutorialOverlay] = useState(showTutorial && tutorialType === "meeting");
   const qteTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const currentLine = script[scriptIndex];
-  const speaker = currentLine ? MEETING_SPEAKERS[currentLine.speaker] : null;
+  const totalTurns = 8;
+  const rawCurrentLine = aiMode
+    ? (aiLines[scriptIndex] || null)
+    : staticScript[scriptIndex];
+  const currentLine = rawCurrentLine
+    ? { speakerIndex: "speakerIndex" in rawCurrentLine ? rawCurrentLine.speakerIndex : (rawCurrentLine as any).speaker as number, text: rawCurrentLine.text, factId: rawCurrentLine.factId }
+    : null;
+  const speaker = currentLine ? MEETING_SPEAKERS[currentLine.speakerIndex] : null;
   const hasMeditation = getPerkEffect("meditation");
   const drainRate = hasMeditation ? 0.375 : 0.5;
 
   useEffect(() => {
     if (phase === "meeting") {
+      if (aiMode) {
+        aiFactCounter.current = 0;
+        setAiLines([]);
+        setAiFacts([]);
+        setScriptIndex(0);
+        fetchNextAILine(0, []);
+      } else {
+        const meetingData = getMeetingForWeek(week);
+        useGameStore.setState({
+          meetingFacts: meetingData.facts.map((f) => ({ ...f })),
+        });
+      }
+    }
+  }, [phase, week]);
+
+  const fetchNextAILine = useCallback(async (turnIdx: number, prevLines: { speakerName: string; text: string }[]) => {
+    if (useGameStore.getState().phase !== "meeting") return;
+    setAiLoading(true);
+    try {
+      const store = useGameStore.getState();
+      const gameState = { week: store.week, day: store.day, employees: store.employees, budget: store.budget, morale: store.morale, legalScore: store.legalScore };
+      const speakers = MEETING_SPEAKERS.map((s) => ({ name: s.name, title: s.title }));
+      const result = await generateMeetingLine(speakers, gameState, turnIdx, totalTurns, prevLines);
+
+      if (useGameStore.getState().phase !== "meeting") return;
+
+      const newLine = {
+        speakerIndex: Math.max(0, Math.min(result.speakerIndex, MEETING_SPEAKERS.length - 1)),
+        text: result.text,
+        factId: result.factId,
+      };
+
+      if (result.fact && result.factId) {
+        aiFactCounter.current++;
+        const newFact = {
+          id: result.factId,
+          text: result.fact.text,
+          category: result.fact.category,
+          retained: false,
+          speakerIndex: newLine.speakerIndex,
+        };
+        setAiFacts((prev) => [...prev, newFact]);
+
+        const currentFacts = useGameStore.getState().meetingFacts;
+        useGameStore.setState({
+          meetingFacts: [...currentFacts, {
+            id: result.factId,
+            text: result.fact.text,
+            category: result.fact.category as any,
+            retained: false,
+            speakerIndex: newLine.speakerIndex,
+          }],
+        });
+      }
+
+      setAiLines((prev) => [...prev, newLine]);
+
+      const volume = useGameStore.getState().audioMuted ? 0 : useGameStore.getState().audioVolume;
+      const spkr = MEETING_SPEAKERS[newLine.speakerIndex];
+      if (volume > 0 && spkr) {
+        speakLine(newLine.text, spkr.name, volume);
+      }
+    } catch {
+      setAiMode(false);
       const meetingData = getMeetingForWeek(week);
       useGameStore.setState({
         meetingFacts: meetingData.facts.map((f) => ({ ...f })),
       });
+    } finally {
+      setAiLoading(false);
     }
-  }, [phase, week]);
+  }, [week, day, employees, budget, morale, legalScore]);
 
   useEffect(() => {
     if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay) return;
@@ -144,7 +230,7 @@ export function MeetingPhase() {
   useEffect(() => {
     if (phase !== "meeting") return;
     const interval = setInterval(() => {
-      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !noddedOff) {
+      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !noddedOff && !aiLoading) {
         if (Math.random() < 0.15) {
           setShowDaydream(true);
           setTimeout(() => setShowDaydream(false), 3000);
@@ -154,7 +240,7 @@ export function MeetingPhase() {
       }
     }, 4000);
     return () => clearInterval(interval);
-  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, noddedOff]);
+  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, noddedOff, aiLoading]);
 
   useEffect(() => {
     if (phase !== "meeting" || showQTE || showSummary || showMemoryMatch || showTutorialOverlay) return;
@@ -173,8 +259,11 @@ export function MeetingPhase() {
         setShowQTE(false);
         setQTESuccess(true);
         setFocusBar(Math.min(100, focusBar + 15));
-        if (currentLine?.factId) {
-          const fact = meetingFacts.find((f) => f.id === currentLine.factId);
+
+        const factId = currentLine?.factId;
+        if (factId) {
+          const allFacts = useGameStore.getState().meetingFacts;
+          const fact = allFacts.find((f) => f.id === factId);
           if (fact && !fact.retained) {
             retainFact(fact.id);
             addToKnowledge(fact.text);
@@ -195,10 +284,11 @@ export function MeetingPhase() {
         setShowDaydream(false);
         setFocusBar(Math.min(100, focusBar + 25));
         setQTESuccess(true);
-        const unreatined = meetingFacts.find((f) => !f.retained);
-        if (unreatined) {
-          retainFact(unreatined.id);
-          addToKnowledge(unreatined.text);
+        const allFacts = useGameStore.getState().meetingFacts;
+        const unretained = allFacts.find((f) => !f.retained);
+        if (unretained) {
+          retainFact(unretained.id);
+          addToKnowledge(unretained.text);
           setRetainedCount((c) => c + 1);
         }
         setTimeout(() => setQTESuccess(null), 800);
@@ -209,10 +299,21 @@ export function MeetingPhase() {
   });
 
   const advanceScript = () => {
-    if (scriptIndex < script.length - 1) {
-      setScriptIndex(scriptIndex + 1);
+    const maxIdx = aiMode ? totalTurns - 1 : staticScript.length - 1;
+    if (scriptIndex < maxIdx) {
+      const nextIdx = scriptIndex + 1;
+      setScriptIndex(nextIdx);
+
+      if (aiMode && nextIdx >= aiLines.length) {
+        const prevLines = aiLines.map((l) => ({
+          speakerName: MEETING_SPEAKERS[l.speakerIndex]?.name || "Unknown",
+          text: l.text,
+        }));
+        fetchNextAILine(nextIdx, prevLines);
+      }
     } else {
-      const unmatchedFacts = meetingFacts.filter((f) => !f.retained && f.id.startsWith("mf"));
+      const allFacts = useGameStore.getState().meetingFacts;
+      const unmatchedFacts = allFacts.filter((f) => !f.retained);
       if (unmatchedFacts.length > 0) {
         setShowMemoryMatch(true);
       } else {
@@ -222,6 +323,7 @@ export function MeetingPhase() {
   };
 
   const finishMeeting = () => {
+    stopAudio();
     resetForNewDay();
     setPhase("interview");
     setTutorialType("interview");
@@ -232,6 +334,8 @@ export function MeetingPhase() {
     setRetainedCount(0);
     setNoddedOff(false);
     setShowMemoryMatch(false);
+    setAiLines([]);
+    setAiFacts([]);
   };
 
   const drinkCoffee = () => {
@@ -255,9 +359,9 @@ export function MeetingPhase() {
             <br /><br />
             Press the highlighted key when it appears to stay awake and retain key facts.
             <br /><br />
-            Retained facts become evidence you can use in interviews.
+            AI-powered stakeholders will discuss hiring priorities based on this week's situation.
             <br /><br />
-            You can use coffee once per meeting to restore focus.
+            Retained facts become evidence you can use in interviews.
           </p>
           <button onClick={() => setShowTutorialOverlay(false)} style={{ padding: "10px 32px", background: "#3a3a2a", border: "1px solid #5a5a3a", color: "#c8a878", borderRadius: 6, cursor: "pointer", fontSize: 14, fontFamily: "'Courier New', monospace" }}>
             Start Meeting
@@ -268,13 +372,14 @@ export function MeetingPhase() {
   }
 
   if (showMemoryMatch) {
-    const unmatchedFacts = meetingFacts.filter((f) => !f.retained);
+    const allFacts = useGameStore.getState().meetingFacts;
+    const unmatchedFacts = allFacts.filter((f) => !f.retained);
     return (
       <MemoryMatchPanel
         facts={unmatchedFacts.map((f) => ({ id: f.id, text: f.text, speakerIndex: f.speakerIndex }))}
         onMatch={(factId) => {
           retainFact(factId);
-          const fact = meetingFacts.find((f) => f.id === factId);
+          const fact = allFacts.find((f) => f.id === factId);
           if (fact) addToKnowledge(fact.text);
           setRetainedCount((c) => c + 1);
         }}
@@ -284,14 +389,15 @@ export function MeetingPhase() {
   }
 
   if (showSummary) {
-    const retained = meetingFacts.filter((f) => f.retained);
+    const allFacts = useGameStore.getState().meetingFacts;
+    const retained = allFacts.filter((f) => f.retained);
     return (
       <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.8)", zIndex: 50, fontFamily: "'Courier New', monospace" }}>
         <div style={{ background: "#1a1a2e", borderRadius: 12, padding: 32, maxWidth: 500, width: "90%", border: "1px solid #333" }}>
           <h2 style={{ color: "#e8d5b8", fontSize: 20, marginBottom: 20 }}>Meeting Summary</h2>
-          <div style={{ color: "#888", fontSize: 14, marginBottom: 16 }}>Facts retained: {retained.length}/{meetingFacts.length}</div>
-          <div style={{ display: "grid", gap: 8, marginBottom: 24 }}>
-            {meetingFacts.map((f) => (
+          <div style={{ color: "#888", fontSize: 14, marginBottom: 16 }}>Facts retained: {retained.length}/{allFacts.length}</div>
+          <div style={{ display: "grid", gap: 8, marginBottom: 24, maxHeight: "40vh", overflowY: "auto" }}>
+            {allFacts.map((f) => (
               <div key={f.id} style={{ padding: "8px 12px", background: f.retained ? "#1a3a1a" : "#2a1a1a", borderRadius: 4, color: f.retained ? "#8c8" : "#866", fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
                 <span>{f.retained ? "\u2713" : "\u2717"}</span>
                 <span>{f.text}</span>
@@ -306,6 +412,8 @@ export function MeetingPhase() {
       </div>
     );
   }
+
+  const isWaiting = aiMode && aiLoading && scriptIndex >= aiLines.length;
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", zIndex: 50, fontFamily: "'Courier New', monospace", pointerEvents: "none" }}>
@@ -332,7 +440,14 @@ export function MeetingPhase() {
             &#9749; Coffee
           </button>
         )}
-        <div style={{ color: "#666", fontSize: 10, marginLeft: 8 }}>Facts: {retainedCount}/{meetingFacts.length}</div>
+        <div style={{ color: "#666", fontSize: 10, marginLeft: 8 }}>
+          Facts: {retainedCount}/{useGameStore.getState().meetingFacts.length}
+        </div>
+        {aiMode && (
+          <div style={{ padding: "2px 8px", background: "#1a2a3a", borderRadius: 4, color: "#6a8aaa", fontSize: 9, textTransform: "uppercase", letterSpacing: 1 }}>
+            AI
+          </div>
+        )}
       </div>
 
       {showQTE && (
@@ -361,7 +476,22 @@ export function MeetingPhase() {
       )}
 
       <div style={{ width: "min(90vw, 700px)", marginBottom: 40, pointerEvents: "auto" }}>
-        {speaker && currentLine && (
+        {isWaiting ? (
+          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px" }}>
+              <div style={{ display: "flex", gap: 4 }}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} style={{
+                    width: 6, height: 6, borderRadius: "50%", background: "#c8a878",
+                    animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
+                  }} />
+                ))}
+              </div>
+              <span style={{ color: "#888", fontSize: 12, fontStyle: "italic" }}>Stakeholders discussing...</span>
+              <style>{`@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }`}</style>
+            </div>
+          </div>
+        ) : speaker && currentLine ? (
           <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: speaker.color }} />
@@ -375,13 +505,13 @@ export function MeetingPhase() {
             </div>
             <div style={{ color: "#ccc", fontSize: 15, lineHeight: 1.6 }}>{currentLine.text}</div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
-              <div style={{ color: "#555", fontSize: 11 }}>{scriptIndex + 1}/{script.length}</div>
+              <div style={{ color: "#555", fontSize: 11 }}>{scriptIndex + 1}/{aiMode ? totalTurns : staticScript.length}</div>
               <button onClick={advanceScript} style={{ padding: "6px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", color: "#aaa", borderRadius: 4, cursor: "pointer", fontSize: 12, fontFamily: "'Courier New', monospace" }}>
-                {scriptIndex < script.length - 1 ? "Continue [Space]" : "End Meeting"}
+                {scriptIndex < (aiMode ? totalTurns - 1 : staticScript.length - 1) ? "Continue [Space]" : "End Meeting"}
               </button>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

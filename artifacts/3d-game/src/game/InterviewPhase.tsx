@@ -1,6 +1,14 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useGameStore } from "./store";
 import { getInterviewDialogue } from "./data";
+import {
+  generateInterviewDialogue,
+  speakLine,
+  stopAudio,
+  type AIDialogueResponse,
+  type AIDialogueChoice,
+  type ConversationTurn,
+} from "./aiDialogue";
 
 function EvidenceBoard() {
   const evidence = useGameStore((s) => s.evidence);
@@ -119,7 +127,7 @@ function InterviewDebrief({ debrief, onClose }: { debrief: { choices: string[]; 
         <h3 style={{ color: "#c8a878", fontSize: 18, marginBottom: 16 }}>Interview Debrief</h3>
         <div style={{ marginBottom: 16 }}>
           <div style={{ color: "#888", fontSize: 11, textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>Your Approach</div>
-          {debrief.choices.map((c, i) => (
+          {debrief.choices.slice(0, 5).map((c, i) => (
             <div key={i} style={{ padding: "6px 10px", background: "#12121e", borderRadius: 4, marginBottom: 4, color: "#aaa", fontSize: 12 }}>{c}</div>
           ))}
         </div>
@@ -131,6 +139,23 @@ function InterviewDebrief({ debrief, onClose }: { debrief: { choices: string[]; 
           Continue
         </button>
       </div>
+    </div>
+  );
+}
+
+function AILoadingIndicator() {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px" }}>
+      <div style={{ display: "flex", gap: 4 }}>
+        {[0, 1, 2].map((i) => (
+          <div key={i} style={{
+            width: 6, height: 6, borderRadius: "50%", background: "#c8a878",
+            animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
+          }} />
+        ))}
+      </div>
+      <span style={{ color: "#888", fontSize: 12, fontStyle: "italic" }}>Candidate is thinking...</span>
+      <style>{`@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }`}</style>
     </div>
   );
 }
@@ -157,10 +182,23 @@ export function InterviewPhase() {
   const tutorialType = useGameStore((s) => s.tutorialType);
   const setShowTutorial = useGameStore((s) => s.setShowTutorial);
   const getPerkEffect = useGameStore((s) => s.getPerkEffect);
+  const audioMuted = useGameStore((s) => s.audioMuted);
+  const audioVolume = useGameStore((s) => s.audioVolume);
+  const week = useGameStore((s) => s.week);
+  const day = useGameStore((s) => s.day);
+  const budget = useGameStore((s) => s.budget);
+  const morale = useGameStore((s) => s.morale);
+
+  const [aiMode, setAiMode] = useState(true);
+  const [aiResponse, setAiResponse] = useState<AIDialogueResponse | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
+  const conversationHistoryRef = useRef<ConversationTurn[]>([]);
+  const [showResponse, setShowResponse] = useState<string | null>(null);
 
   const [dialogueNodes, setDialogueNodes] = useState<ReturnType<typeof getInterviewDialogue>>([]);
   const [currentNodeIndex, setCurrentNodeIndex] = useState(0);
-  const [showResponse, setShowResponse] = useState<string | null>(null);
+
   const [interviewComplete, setInterviewComplete] = useState(false);
   const [selectingCandidate, setSelectingCandidate] = useState(true);
   const [showObjectionAnimation, setShowObjectionAnimation] = useState(false);
@@ -172,7 +210,9 @@ export function InterviewPhase() {
 
   const qualifiedCandidates = candidates.filter((c) => c.status === "qualified" || c.status === "new");
   const currentCandidate = candidates.find((c) => c.id === currentCandidateId);
-  const currentNode = dialogueNodes[currentNodeIndex];
+  const currentNode = !aiMode ? dialogueNodes[currentNodeIndex] : null;
+
+  const abortRef = useRef(false);
 
   useEffect(() => {
     if (phase === "interview" && showTutorial && tutorialType === "interview") {
@@ -191,22 +231,60 @@ export function InterviewPhase() {
     return undefined;
   }, [phase, objectionCooldown]);
 
+  useEffect(() => {
+    return () => {
+      abortRef.current = true;
+      stopAudio();
+    };
+  }, []);
+
+  const fetchAIResponse = useCallback(async (candidate: typeof currentCandidate, playerChoice?: AIDialogueChoice, explicitHistory?: ConversationTurn[]) => {
+    if (!candidate) return;
+    setAiLoading(true);
+    try {
+      const history = explicitHistory ?? conversationHistoryRef.current;
+      const store = useGameStore.getState();
+      const gameState = { week: store.week, day: store.day, employees: store.employees, budget: store.budget, morale: store.morale, legalScore: store.legalScore };
+      const response = await generateInterviewDialogue(candidate, history, store.evidence, gameState, playerChoice);
+      if (abortRef.current) return;
+      setAiResponse(response);
+
+      const volume = store.audioMuted ? 0 : store.audioVolume;
+      if (response.candidateDialogue && volume > 0) {
+        speakLine(response.candidateDialogue, candidate.name, volume);
+      }
+    } catch {
+      setAiMode(false);
+      const nodes = getInterviewDialogue(candidate.id);
+      setDialogueNodes(nodes);
+      setCurrentNodeIndex(0);
+    } finally {
+      setAiLoading(false);
+    }
+  }, []);
+
   const startInterview = useCallback((candidateId: string) => {
     setCurrentCandidate(candidateId);
-    const nodes = getInterviewDialogue(candidateId);
-    setDialogueNodes(nodes);
-    setCurrentNodeIndex(0);
     setShowResponse(null);
     setInterviewComplete(false);
     setSelectingCandidate(false);
     setChoicesMade([]);
     setEvidencePresentedCount(0);
+    setConversationHistory([]);
+    conversationHistoryRef.current = [];
+    setAiResponse(null);
+    abortRef.current = false;
     const startRapport = getPerkEffect("interviewCoach") ? 60 : 50;
     setRelationshipMeter(startRapport);
-  }, [setCurrentCandidate, setRelationshipMeter, getPerkEffect]);
 
-  const handleChoice = (choice: any) => {
-    if (!choice) return;
+    const candidate = useGameStore.getState().candidates.find((c) => c.id === candidateId);
+    if (candidate) {
+      setAiMode(true);
+      fetchAIResponse(candidate, undefined, []);
+    }
+  }, [setCurrentCandidate, setRelationshipMeter, getPerkEffect, fetchAIResponse]);
+
+  const handleAIChoice = (choice: AIDialogueChoice) => {
     setChoicesMade((prev) => [...prev, choice.text]);
 
     if (choice.inappropriateFlag && currentCandidateId) {
@@ -220,6 +298,60 @@ export function InterviewPhase() {
     if (choice.effect === "objection") {
       if (objectionCooldown > 0) return;
       const hasEvidence = choice.evidenceRequired ? evidence.some((e) => e.id === choice.evidenceRequired) : true;
+      if (!hasEvidence) {
+        setShowResponse("You don't have the evidence to back that up!");
+        setTimeout(() => setShowResponse(null), 2000);
+        return;
+      }
+      setShowObjectionAnimation(true);
+      useObjectionAction();
+      window.dispatchEvent(new Event("camera-shake"));
+      setEvidencePresentedCount((c) => c + 1);
+      if (evidencePresentedCount + 1 >= 10) unlockAchievement("a9");
+      setTimeout(() => setShowObjectionAnimation(false), 1000);
+    }
+
+    setRelationshipMeter(relationshipMeter + choice.relationshipChange);
+    if (choice.effect === "negative" && choice.relationshipChange <= -15) {
+      updateMetrics({ legalScore: legalScore - 5 });
+    }
+
+    setShowResponse(choice.responseText);
+    const volume = audioMuted ? 0 : audioVolume;
+    if (choice.responseText && volume > 0 && currentCandidate) {
+      speakLine(choice.responseText, currentCandidate.name, volume);
+    }
+
+    const newTurn: ConversationTurn = { aiResponse: aiResponse!, playerChoice: choice };
+    const newHistory = [...conversationHistory, newTurn];
+    setConversationHistory(newHistory);
+    conversationHistoryRef.current = newHistory;
+
+    setTimeout(() => {
+      setShowResponse(null);
+      if (aiResponse?.isEnd) {
+        setInterviewComplete(true);
+      } else {
+        fetchAIResponse(currentCandidate, choice, newHistory);
+      }
+    }, 3000);
+  };
+
+  const handleStaticChoice = (choice: any) => {
+    if (!choice) return;
+    setChoicesMade((prev) => [...prev, choice.text]);
+
+    if (choice.inappropriateFlag && currentCandidateId) {
+      addInappropriateFlag(currentCandidateId);
+      const candidate = candidates.find((c) => c.id === currentCandidateId);
+      if (candidate && candidate.inappropriateFlags + 1 >= 3) {
+        updateMetrics({ hrViolations: hrViolations + 1, legalScore: legalScore - 15 });
+      }
+    }
+
+    if (choice.effect === "objection") {
+      if (objectionCooldown > 0) return;
+      const hasEvidence = choice.evidenceRequired ? evidence.some((e: any) => e.id === choice.evidenceRequired) : true;
       if (!hasEvidence) {
         setShowResponse("You don't have the evidence to back that up!");
         setTimeout(() => setShowResponse(null), 2000);
@@ -245,11 +377,12 @@ export function InterviewPhase() {
 
     setTimeout(() => {
       setShowResponse(null);
-      if (currentNode?.next) {
-        const nextIndex = dialogueNodes.findIndex((n) => n.id === currentNode.next);
+      const cn = dialogueNodes[currentNodeIndex];
+      if (cn?.next) {
+        const nextIndex = dialogueNodes.findIndex((n) => n.id === cn.next);
         if (nextIndex >= 0) setCurrentNodeIndex(nextIndex);
       }
-      if (currentNode?.isEnd || !currentNode?.next) setInterviewComplete(true);
+      if (cn?.isEnd || !cn?.next) setInterviewComplete(true);
     }, 3000);
   };
 
@@ -266,6 +399,7 @@ export function InterviewPhase() {
 
   const finishInterview = (outcome: "hire" | "reject" | "pass") => {
     if (!currentCandidate) return;
+    stopAudio();
 
     if (outcome === "hire") {
       setShowNegotiation(true);
@@ -308,9 +442,12 @@ export function InterviewPhase() {
     setShowDebrief(false);
     setSelectingCandidate(true);
     setCurrentCandidate(null);
+    setAiResponse(null);
+    setConversationHistory([]);
   };
 
   const goToWrapup = () => {
+    stopAudio();
     setPhase("wrapup");
     setSelectingCandidate(true);
   };
@@ -325,11 +462,11 @@ export function InterviewPhase() {
           <p style={{ color: "#aaa", fontSize: 13, lineHeight: 1.8, marginBottom: 20 }}>
             Cross-examine candidates with dialogue choices.
             <br /><br />
+            Each candidate has a unique AI-driven personality that responds dynamically to your questions.
+            <br /><br />
             Use evidence from meetings to make "Objection!" moments for bonus rapport.
             <br /><br />
             Watch the rapport meter - too low and you risk a lawsuit!
-            <br /><br />
-            After the interview, you can negotiate salary before hiring.
           </p>
           <button onClick={() => { setShowTutorialOverlay(false); setShowTutorial(false); }} style={{ padding: "10px 32px", background: "#3a3a2a", border: "1px solid #5a5a3a", color: "#c8a878", borderRadius: 6, cursor: "pointer", fontSize: 14, fontFamily: "'Courier New', monospace" }}>
             Got it!
@@ -396,6 +533,85 @@ export function InterviewPhase() {
     );
   }
 
+  if (aiMode) {
+    return (
+      <>
+        <RelationshipBar />
+        <EvidenceBoard />
+
+        {showObjectionAnimation && (
+          <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, pointerEvents: "none" }}>
+            <div style={{ fontSize: 72, color: "#ff6644", fontWeight: "bold", fontFamily: "'Courier New', monospace", textShadow: "0 0 20px rgba(255,100,50,0.5)", transform: "rotate(-5deg)", letterSpacing: 4 }}>
+              OBJECTION!
+            </div>
+          </div>
+        )}
+
+        <div style={{ position: "fixed", bottom: 40, left: "50%", transform: "translateX(-50%)", width: "min(90vw, 650px)", zIndex: 50, fontFamily: "'Courier New', monospace" }}>
+          {aiLoading ? (
+            <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
+              <AILoadingIndicator />
+            </div>
+          ) : aiResponse ? (
+            <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
+              {aiResponse.narration && !showResponse && (
+                <div style={{ color: "#888", fontSize: 12, fontStyle: "italic", marginBottom: 12, padding: "6px 10px", background: "#12121e", borderRadius: 4 }}>
+                  {aiResponse.narration}
+                </div>
+              )}
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: showResponse ? "#e6a33e" : "#e6a33e" }} />
+                <div style={{ color: "#e6a33e", fontSize: 13, fontWeight: 600 }}>
+                  {currentCandidate?.name || "Candidate"}
+                </div>
+                <div style={{ marginLeft: "auto", padding: "2px 8px", background: "#1a2a3a", borderRadius: 4, color: "#6a8aaa", fontSize: 9, textTransform: "uppercase", letterSpacing: 1 }}>
+                  AI
+                </div>
+              </div>
+
+              {showResponse ? (
+                <div style={{ color: "#e6a33e", fontSize: 15, lineHeight: 1.6, fontStyle: "italic" }}>"{showResponse}"</div>
+              ) : (
+                <>
+                  <div style={{ color: "#ccc", fontSize: 15, lineHeight: 1.6, marginBottom: 16 }}>{aiResponse.candidateDialogue}</div>
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {aiResponse.choices.map((choice, i) => {
+                      const isObjection = choice.effect === "objection";
+                      const hasEvidence = choice.evidenceRequired ? evidence.some((e) => e.id === choice.evidenceRequired) : true;
+                      const onCooldown = isObjection && objectionCooldown > 0;
+                      const disabled = (isObjection && !hasEvidence) || onCooldown;
+                      return (
+                        <button key={i} onClick={() => !disabled && handleAIChoice(choice)}
+                          style={{
+                            padding: "10px 14px", textAlign: "left", cursor: disabled ? "not-allowed" : "pointer",
+                            background: isObjection ? "#2a1a1a" : "#1a1a2e",
+                            border: `1px solid ${isObjection ? "#6a3a3a" : "#333"}`,
+                            borderRadius: 6, fontFamily: "'Courier New', monospace",
+                            opacity: disabled ? 0.4 : 1,
+                          }}>
+                          <div style={{ color: isObjection ? "#ff6644" : choice.effect === "positive" ? "#8c8" : choice.effect === "negative" ? "#c88" : "#aaa", fontSize: 13 }}>
+                            {isObjection && "⚡ "}{choice.text}
+                          </div>
+                          {isObjection && !hasEvidence && (
+                            <div style={{ color: "#666", fontSize: 10, marginTop: 2 }}>Missing evidence</div>
+                          )}
+                          {isObjection && onCooldown && (
+                            <div style={{ color: "#666", fontSize: 10, marginTop: 2 }}>Cooldown...</div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <RelationshipBar />
@@ -431,19 +647,24 @@ export function InterviewPhase() {
                       const onCooldown = isObjection && objectionCooldown > 0;
                       const disabled = (isObjection && !hasEvidence) || onCooldown;
                       return (
-                        <button key={i} onClick={() => !disabled && handleChoice(choice)}
-                          style={{ padding: "10px 16px", background: isObjection ? (disabled ? "#2a2020" : "#3a1a1a") : "#12121e", border: isObjection ? "1px solid #6a3a3a" : "1px solid #333", borderRadius: 6, cursor: disabled ? "not-allowed" : "pointer", textAlign: "left", opacity: disabled ? 0.5 : 1, fontFamily: "'Courier New', monospace" }}>
-                          <span style={{ color: isObjection ? "#ff6644" : "#aaa", fontSize: 13 }}>
-                            {isObjection && "\u26A1 "}{choice.text}
-                          </span>
-                          {isObjection && !hasEvidence && <span style={{ color: "#664", fontSize: 10, marginLeft: 8 }}>[Missing evidence]</span>}
+                        <button key={i} onClick={() => !disabled && handleStaticChoice(choice)}
+                          style={{
+                            padding: "10px 14px", textAlign: "left", cursor: disabled ? "not-allowed" : "pointer",
+                            background: isObjection ? "#2a1a1a" : "#1a1a2e",
+                            border: `1px solid ${isObjection ? "#6a3a3a" : "#333"}`,
+                            borderRadius: 6, fontFamily: "'Courier New', monospace",
+                            opacity: disabled ? 0.4 : 1,
+                          }}>
+                          <div style={{ color: isObjection ? "#ff6644" : choice.effect === "positive" ? "#8c8" : choice.effect === "negative" ? "#c88" : "#aaa", fontSize: 13 }}>
+                            {isObjection && "⚡ "}{choice.text}
+                          </div>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
-                  <button onClick={advanceDialogue} style={{ marginTop: 12, padding: "6px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", color: "#aaa", borderRadius: 4, cursor: "pointer", fontSize: 12, fontFamily: "'Courier New', monospace" }}>
-                    Continue &rarr;
+                  <button onClick={advanceDialogue} style={{ marginTop: 8, padding: "8px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", color: "#aaa", borderRadius: 4, cursor: "pointer", fontSize: 12, fontFamily: "'Courier New', monospace" }}>
+                    Continue
                   </button>
                 )}
               </>

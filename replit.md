@@ -73,10 +73,26 @@ A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama b
 - `getInterviewDialogue(candidateId)` returns handcrafted dialogues for c1-c5, generates generic ones for dynamic candidates
 - `getMeetingForWeek(week)` rotates through 6 meeting sets
 
+### AI Dialogue System ("Eastworld")
+- **AI Service**: `src/game/aiDialogue.ts` - Client-side service calling API endpoints, with fallback to static dialogue
+- **API Endpoints** (on api-server):
+  - `POST /api/dialogue/generate-interview` - AI-generated interview dialogue with candidate personality, evidence, player choices
+  - `POST /api/dialogue/generate-meeting` - AI-generated stakeholder meeting lines with fact tagging
+  - `POST /api/dialogue/tts` - ElevenLabs TTS voice acting (model: `eleven_turbo_v2_5`)
+  - `GET /api/dialogue/voices` - List available ElevenLabs voices
+- **OpenAI**: via Replit AI Integrations proxy (`gpt-4o-mini`), env vars: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
+- **ElevenLabs**: via Replit Connector proxy (`connectors.proxy("elevenlabs", ...)`)
+- **Voice Map**: Dana Whitfield=`21m00Tcm4TlvDq8ikWAM`, Marcus Chen=`29vD33N1CtxCmqQRPOHJ`, Priya Sharma=`EXAVITQu4vr4xnSDxMaL`, candidates=`pNInz6obpgDQGcFmaJgB`, narrator=`onwK4e9ZLuTAKqWW03F9`
+- **Audio**: Mute toggle in HUD, `audioMuted`/`audioVolume` in store, blob URL caching
+- **Fallback**: All AI calls have local static fallback so game never freezes
+- **Vite Proxy**: `/api` → `http://localhost:8080` for dev server
+
 ### Key Dependencies
 - `three`, `@react-three/fiber`, `@react-three/drei` - 3D rendering
 - `zustand` - State management
 - `wouter` - Routing (inherited from scaffold)
+- `openai` - OpenAI SDK (api-server)
+- `@replit/connectors-sdk` - ElevenLabs connector (api-server)
 
 ## TypeScript & Composite Projects
 

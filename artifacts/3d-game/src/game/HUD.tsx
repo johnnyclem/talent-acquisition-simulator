@@ -1,4 +1,5 @@
 import { useGameStore } from "./store";
+import { stopAudio } from "./aiDialogue";
 
 export function HUD() {
   const phase = useGameStore((s) => s.phase);
@@ -12,6 +13,8 @@ export function HUD() {
   const setPhase = useGameStore((s) => s.setPhase);
   const hrViolations = useGameStore((s) => s.hrViolations);
   const newGamePlus = useGameStore((s) => s.newGamePlus);
+  const audioMuted = useGameStore((s) => s.audioMuted);
+  const setAudioMuted = useGameStore((s) => s.setAudioMuted);
 
   if (phase === "title" || phase === "gameover") return null;
 
@@ -81,6 +84,22 @@ export function HUD() {
           </div>
         )}
         <button
+          onClick={() => { const next = !audioMuted; setAudioMuted(next); if (next) stopAudio(); }}
+          style={{
+            background: "none",
+            border: "1px solid #444",
+            color: audioMuted ? "#a55" : "#5a5",
+            padding: "4px 10px",
+            fontSize: 10,
+            cursor: "pointer",
+            borderRadius: 4,
+            fontFamily: "'Courier New', monospace",
+          }}
+          title={audioMuted ? "Unmute voice acting" : "Mute voice acting"}
+        >
+          {audioMuted ? "MUTED" : "VOL"}
+        </button>
+        <button
           onClick={() => setPhase(phase === "paused" ? useGameStore.getState().previousPhase : "paused")}
           style={{
             background: "none",
@@ -91,7 +110,6 @@ export function HUD() {
             cursor: "pointer",
             borderRadius: 4,
             fontFamily: "'Courier New', monospace",
-            marginLeft: 8,
           }}
         >
           {phase === "paused" ? "RESUME" : "PAUSE"}

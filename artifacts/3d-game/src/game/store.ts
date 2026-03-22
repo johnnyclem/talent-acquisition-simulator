@@ -157,10 +157,16 @@ export interface GameState {
   tutorialStep: number;
   tutorialType: "desk" | "meeting" | "interview" | null;
 
+  audioMuted: boolean;
+  audioVolume: number;
+
   cameraPosition: [number, number, number];
   cameraTarget: [number, number, number];
   transitioning: boolean;
   screenFade: number;
+
+  setAudioMuted: (muted: boolean) => void;
+  setAudioVolume: (volume: number) => void;
 
   setPhase: (phase: GamePhase) => void;
   startGame: (newGamePlus?: boolean) => void;
@@ -315,10 +321,16 @@ export const useGameStore = create<GameState>((set, get) => ({
   tutorialStep: 0,
   tutorialType: null,
 
+  audioMuted: false,
+  audioVolume: 0.7,
+
   cameraPosition: [0, 5, 10],
   cameraTarget: [0, 0, 0],
   transitioning: false,
   screenFade: 0,
+
+  setAudioMuted: (muted) => set({ audioMuted: muted }),
+  setAudioVolume: (volume) => set({ audioVolume: Math.max(0, Math.min(1, volume)) }),
 
   setPhase: (phase) => {
     const current = get().phase;
