@@ -1,0 +1,39 @@
+New Mini-Game: “Resume Checkpoint”
+Trigger
+Player sits at the desk, clicks the glowing “Review Leads” folder on the monitor. The 3D camera gently zooms into a 2D overlay (still inside the office lighting). A stack of 4–7 new resumes and LinkedIn printouts appears on the virtual desk, exactly like the documents in Papers, Please. You have 90 seconds of real time per candidate (the in-game clock keeps ticking). Fail to finish the stack and some leads auto-archive as “missed.”
+Core Loop (one candidate at a time)
+1.  The document slides in front of you.
+	•  Resume (PDF-style page)
+	•  LinkedIn profile screenshot
+	•  Optional third page: reference note or email thread
+2.  Tools at your disposal (simple mouse clicks, no complex controls):
+	•  Magnifying glass: hover to enlarge any line (dates, job titles, skills).
+	•  Red-pen tool: circle suspicious text.
+	•  Stamp palette: APPROVE, REJECT, FLAG FOR INTERVIEW, HR RISK, BULLSHIT CALL-OUT.
+3.  You compare facts across pages and against the job posting you created earlier. Common “bullshit” to sniff out (randomized per candidate, 12 rule types total):
+	•  Employment gap hidden by overlapping dates.
+	•  Fake degree (school name doesn’t exist, or graduation year impossible).
+	•  Inflated title (“Senior” when previous role was “Intern”).
+	•  LinkedIn endorsement spam (same person endorsed 8 skills in one day).
+	•  Salary history mismatch with candidate’s own ask.
+	•  Photo edited onto a different body (subtle pixel check).
+	•  Ghost company (Google search in-game shows “out of business 2 years ago”).
+4.  Decision moment Stamp your choice. A small pop-up shows “Correct” or “Missed it” with a gentle tooltip explaining the lie you caught (or the one you let slide).
+Scoring & Consequences
+•  Spot 3+ lies correctly → candidate gets “Clean” tag + bonus evidence for the interview phase.
+•  Spot 2 lies → “Questionable” tag (adds one weak point the candidate will mention in interview).
+•  Miss 2+ lies → “Bullshit Passed” tag (candidate later wastes your time in interview or triggers a small morale hit).
+•  Stamp HR RISK on anything protected (age, photo implying protected class) → immediate legal flag.
+•  Daily quota: finish the whole stack with 80 % accuracy or the afternoon meeting starts with a “you seem distracted” penalty (harder focus bar).
+Tone & Feel
+Calm, slightly tense music (think Papers, Please but softer). The narrator (your inner recruiter voice) whispers hints like “Dates don’t line up… again.” No yelling. When you stamp BULLSHIT CALL-OUT the candidate’s LinkedIn photo gets a tiny red X, and the paper slides away with a satisfying stamp sound. It feels like real detective work, never punishment.
+Visual Style
+•  Retro-green terminal font for text.
+•  Crumpled paper edges and coffee stains (art asset, one afternoon to make).
+•  Your virtual hand cursor holds the red pen.
+•  Everything stays inside the 3D desk scene so the rails never break.
+How It Fits the Existing Game
+•  Feeds directly into the CandidateDatabase you already built in Epic 2.
+•  Correct stamps unlock extra evidence for Epic 4 interviews (the “I already know you lied about Python” objection).
+•  Ties to morning meetings: if you flagged a requirement yesterday, the resume now shows whether the candidate actually matches it.
+•  New Game+ version adds “international” resumes with new rules (visa lies, currency confusion).
