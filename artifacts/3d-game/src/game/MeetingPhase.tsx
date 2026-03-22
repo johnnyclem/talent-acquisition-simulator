@@ -99,8 +99,6 @@ export function MeetingPhase() {
   const [aiMode, setAiMode] = useState(true);
   const [aiLines, setAiLines] = useState<{ speakerIndex: number; text: string; factId: string | null }[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiFacts, setAiFacts] = useState<{ id: string; text: string; category: string; retained: boolean; speakerIndex: number }[]>([]);
-  const aiFactCounter = useRef(0);
 
   const [scriptIndex, setScriptIndex] = useState(0);
   const [showQTE, setShowQTE] = useState(false);
@@ -131,18 +129,11 @@ export function MeetingPhase() {
 
   useEffect(() => {
     if (phase === "meeting") {
-      if (aiMode) {
-        aiFactCounter.current = 0;
-        setAiLines([]);
-        setAiFacts([]);
-        setScriptIndex(0);
-        fetchNextAILine(0, []);
-      } else {
-        const meetingData = getMeetingForWeek(week);
-        useGameStore.setState({
-          meetingFacts: meetingData.facts.map((f) => ({ ...f })),
-        });
-      }
+      setAiMode(true);
+      setAiLines([]);
+      setScriptIndex(0);
+      useGameStore.setState({ meetingFacts: [] });
+      fetchNextAILine(0, []);
     }
   }, [phase, week]);
 
@@ -170,16 +161,6 @@ export function MeetingPhase() {
       };
 
       if (result.fact && result.factId) {
-        aiFactCounter.current++;
-        const newFact = {
-          id: result.factId,
-          text: result.fact.text,
-          category: result.fact.category,
-          retained: false,
-          speakerIndex: newLine.speakerIndex,
-        };
-        setAiFacts((prev) => [...prev, newFact]);
-
         const validCategories = ["requirement", "budget", "timeline", "culture"] as const;
         const category = validCategories.includes(result.fact.category as typeof validCategories[number])
           ? (result.fact.category as typeof validCategories[number])
@@ -347,7 +328,6 @@ export function MeetingPhase() {
     setNoddedOff(false);
     setShowMemoryMatch(false);
     setAiLines([]);
-    setAiFacts([]);
   };
 
   const drinkCoffee = () => {
