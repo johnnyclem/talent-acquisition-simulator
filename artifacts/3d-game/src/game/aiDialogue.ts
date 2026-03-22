@@ -102,6 +102,31 @@ export async function generateMeetingLine(
   return await response.json();
 }
 
+export function validateAIDialogueResponse(data: unknown): data is AIDialogueResponse {
+  if (!data || typeof data !== "object") return false;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.candidateDialogue !== "string") return false;
+  if (!Array.isArray(obj.choices) || obj.choices.length === 0) return false;
+  for (const choice of obj.choices) {
+    if (!choice || typeof choice !== "object") return false;
+    const c = choice as Record<string, unknown>;
+    if (typeof c.text !== "string" || typeof c.responseText !== "string") return false;
+    if (typeof c.relationshipChange !== "number") return false;
+    const validEffects = ["positive", "negative", "neutral", "objection"];
+    if (!validEffects.includes(c.effect as string)) return false;
+  }
+  if (typeof obj.isEnd !== "boolean") return false;
+  return true;
+}
+
+export function validateAIMeetingLine(data: unknown): data is AIMeetingLine {
+  if (!data || typeof data !== "object") return false;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.speakerIndex !== "number") return false;
+  if (typeof obj.text !== "string") return false;
+  return true;
+}
+
 const audioCache = new Map<string, string>();
 
 export async function generateTTS(text: string, voiceId: string): Promise<string | null> {

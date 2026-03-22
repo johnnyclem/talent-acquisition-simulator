@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useGameStore } from "./store";
+import { useGameStore, type DialogueChoice } from "./store";
 import { getInterviewDialogue } from "./data";
 import {
   generateInterviewDialogue,
   speakLine,
   stopAudio,
+  validateAIDialogueResponse,
   type AIDialogueResponse,
   type AIDialogueChoice,
   type ConversationTurn,
@@ -245,13 +246,18 @@ export function InterviewPhase() {
       const history = explicitHistory ?? conversationHistoryRef.current;
       const store = useGameStore.getState();
       const gameState = { week: store.week, day: store.day, employees: store.employees, budget: store.budget, morale: store.morale, legalScore: store.legalScore };
-      const response = await generateInterviewDialogue(candidate, history, store.evidence, gameState, playerChoice);
+      const rawResponse = await generateInterviewDialogue(candidate, history, store.evidence, gameState, playerChoice);
       if (abortRef.current) return;
-      setAiResponse(response);
+
+      if (!validateAIDialogueResponse(rawResponse)) {
+        throw new Error("Invalid AI response structure");
+      }
+
+      setAiResponse(rawResponse);
 
       const volume = store.audioMuted ? 0 : store.audioVolume;
-      if (response.candidateDialogue && volume > 0) {
-        speakLine(response.candidateDialogue, candidate.name, volume);
+      if (rawResponse.candidateDialogue && volume > 0) {
+        speakLine(rawResponse.candidateDialogue, candidate.name, volume);
       }
     } catch {
       setAiMode(false);
@@ -337,7 +343,7 @@ export function InterviewPhase() {
     }, 3000);
   };
 
-  const handleStaticChoice = (choice: any) => {
+  const handleStaticChoice = (choice: DialogueChoice) => {
     if (!choice) return;
     setChoicesMade((prev) => [...prev, choice.text]);
 
@@ -351,7 +357,7 @@ export function InterviewPhase() {
 
     if (choice.effect === "objection") {
       if (objectionCooldown > 0) return;
-      const hasEvidence = choice.evidenceRequired ? evidence.some((e: any) => e.id === choice.evidenceRequired) : true;
+      const hasEvidence = choice.evidenceRequired ? evidence.some((e) => e.id === choice.evidenceRequired) : true;
       if (!hasEvidence) {
         setShowResponse("You don't have the evidence to back that up!");
         setTimeout(() => setShowResponse(null), 2000);

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useGameStore } from "./store";
 import { MEETING_SPEAKERS, getMeetingForWeek } from "./data";
-import { generateMeetingLine, speakLine, stopAudio, type AIMeetingLine } from "./aiDialogue";
+import { generateMeetingLine, speakLine, stopAudio, validateAIMeetingLine, type AIMeetingLine } from "./aiDialogue";
 
 function MemoryMatchPanel({ facts, onMatch, onClose }: {
   facts: { id: string; text: string; speakerIndex: number }[];
@@ -153,9 +153,15 @@ export function MeetingPhase() {
       const store = useGameStore.getState();
       const gameState = { week: store.week, day: store.day, employees: store.employees, budget: store.budget, morale: store.morale, legalScore: store.legalScore };
       const speakers = MEETING_SPEAKERS.map((s) => ({ name: s.name, title: s.title }));
-      const result = await generateMeetingLine(speakers, gameState, turnIdx, totalTurns, prevLines);
+      const rawResult = await generateMeetingLine(speakers, gameState, turnIdx, totalTurns, prevLines);
 
       if (useGameStore.getState().phase !== "meeting") return;
+
+      if (!validateAIMeetingLine(rawResult)) {
+        throw new Error("Invalid AI meeting line structure");
+      }
+
+      const result = rawResult;
 
       const newLine = {
         speakerIndex: Math.max(0, Math.min(result.speakerIndex, MEETING_SPEAKERS.length - 1)),

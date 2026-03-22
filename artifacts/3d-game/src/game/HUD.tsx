@@ -14,7 +14,9 @@ export function HUD() {
   const hrViolations = useGameStore((s) => s.hrViolations);
   const newGamePlus = useGameStore((s) => s.newGamePlus);
   const audioMuted = useGameStore((s) => s.audioMuted);
+  const audioVolume = useGameStore((s) => s.audioVolume);
   const setAudioMuted = useGameStore((s) => s.setAudioMuted);
+  const setAudioVolume = useGameStore((s) => s.setAudioVolume);
 
   if (phase === "title" || phase === "gameover") return null;
 
@@ -83,22 +85,35 @@ export function HUD() {
             <div style={{ color: "#555", fontSize: 8 }}>HR</div>
           </div>
         )}
-        <button
-          onClick={() => { const next = !audioMuted; setAudioMuted(next); if (next) stopAudio(); }}
-          style={{
-            background: "none",
-            border: "1px solid #444",
-            color: audioMuted ? "#a55" : "#5a5",
-            padding: "4px 10px",
-            fontSize: 10,
-            cursor: "pointer",
-            borderRadius: 4,
-            fontFamily: "'Courier New', monospace",
-          }}
-          title={audioMuted ? "Unmute voice acting" : "Mute voice acting"}
-        >
-          {audioMuted ? "MUTED" : "VOL"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <button
+            onClick={() => { const next = !audioMuted; setAudioMuted(next); if (next) stopAudio(); }}
+            style={{
+              background: "none",
+              border: "1px solid #444",
+              color: audioMuted ? "#a55" : "#5a5",
+              padding: "4px 8px",
+              fontSize: 10,
+              cursor: "pointer",
+              borderRadius: 4,
+              fontFamily: "'Courier New', monospace",
+            }}
+            title={audioMuted ? "Unmute voice acting" : "Mute voice acting"}
+          >
+            {audioMuted ? "\u2716" : "\u266A"}
+          </button>
+          {!audioMuted && (
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(audioVolume * 100)}
+              onChange={(e) => setAudioVolume(parseInt(e.target.value) / 100)}
+              style={{ width: 50, height: 4, accentColor: "#5a5", cursor: "pointer" }}
+              title={`Volume: ${Math.round(audioVolume * 100)}%`}
+            />
+          )}
+        </div>
         <button
           onClick={() => setPhase(phase === "paused" ? useGameStore.getState().previousPhase : "paused")}
           style={{

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import OpenAI from "openai";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 
@@ -17,6 +18,63 @@ interface CharacterProfile {
   personality: string;
   speechStyle: string;
   voiceId: string;
+}
+
+interface CandidateInput {
+  id: string;
+  name: string;
+  role: string;
+  skills: string[];
+  salaryAsk: number;
+  experience: number;
+  redFlags: string[];
+  hiddenScore: number;
+  resumeHighlights: string[];
+}
+
+interface EvidenceInput {
+  id: string;
+  label: string;
+  source: string;
+}
+
+interface GameStateInput {
+  week?: number;
+  day?: number;
+  employees?: number;
+  budget?: number;
+  morale?: number;
+  legalScore?: number;
+}
+
+interface PlayerChoiceInput {
+  text: string;
+  effect: string;
+}
+
+interface ConversationTurnInput {
+  aiResponse: Record<string, unknown>;
+  playerChoice?: PlayerChoiceInput;
+}
+
+interface SpeakerInput {
+  name: string;
+  title: string;
+}
+
+interface PreviousLineInput {
+  speakerName: string;
+  text: string;
+}
+
+interface VoiceInfo {
+  voice_id: string;
+  name: string;
+  category: string;
+}
+
+interface VoicesResponse {
+  voices?: VoiceInfo[];
 }
 
 const STAKEHOLDER_PROFILES: Record<string, CharacterProfile> = {
@@ -43,7 +101,7 @@ const STAKEHOLDER_PROFILES: Record<string, CharacterProfile> = {
   },
 };
 
-function buildCandidatePersonality(candidate: any): string {
+function buildCandidatePersonality(candidate: CandidateInput): string {
   const expLabel = candidate.experience >= 7 ? "very experienced and confident" :
     candidate.experience >= 4 ? "moderately experienced" : "junior and eager to prove themselves";
 
@@ -72,9 +130,20 @@ function buildCandidatePersonality(candidate: any): string {
     `Hidden quality score: ${candidate.hiddenScore}/100 (don't reveal, but let it influence confidence level).`;
 }
 
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
 router.post("/dialogue/generate-interview", async (req, res) => {
   try {
-    const { candidate, conversationHistory, evidence, gameState, playerChoice } = req.body;
+    const { candidate, conversationHistory, evidence, gameState, playerChoice } = req.body as {
+      candidate?: CandidateInput;
+      conversationHistory?: ConversationTurnInput[];
+      evidence?: EvidenceInput[];
+      gameState?: GameStateInput;
+      playerChoice?: PlayerChoiceInput;
+    };
 
     if (!candidate) {
       res.status(400).json({ error: "candidate is required" });
@@ -84,7 +153,7 @@ router.post("/dialogue/generate-interview", async (req, res) => {
     const candidatePersonality = buildCandidatePersonality(candidate);
 
     const evidenceList = (evidence || [])
-      .map((e: any) => `- ${e.label} (from ${e.source})`)
+      .map((e: EvidenceInput) => `- ${e.label} (from ${e.source})`)
       .join("\n");
 
     const systemPrompt = `You are an AI game master for "Talent Acquisition Simulator," a Phoenix Wright-style interview game. You control the candidate character in an interview scene.
@@ -131,7 +200,7 @@ RULES:
 - Keep dialogue natural, not robotic. Characters have personality.
 - For objection choices, set evidenceRequired to an evidence ID from the available evidence list`;
 
-    const messages: any[] = [{ role: "system", content: systemPrompt }];
+    const messages: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
 
     if (conversationHistory && conversationHistory.length > 0) {
       for (const turn of conversationHistory) {
@@ -161,22 +230,30 @@ RULES:
       return;
     }
 
-    const parsed = JSON.parse(content);
+    const parsed: unknown = JSON.parse(content);
     res.json(parsed);
-  } catch (error: any) {
-    console.error("Dialogue generation error:", error.message);
-    res.status(500).json({ error: "Failed to generate dialogue", details: error.message });
+  } catch (error: unknown) {
+    console.error("Dialogue generation error:", getErrorMessage(error));
+    res.status(500).json({ error: "Failed to generate dialogue", details: getErrorMessage(error) });
   }
 });
 
 router.post("/dialogue/generate-meeting", async (req, res) => {
   try {
-    const { speakers, gameState, turnIndex, totalTurns, previousLines } = req.body;
+    const { speakers, gameState, turnIndex, totalTurns, previousLines } = req.body as {
+      speakers?: SpeakerInput[];
+      gameState?: GameStateInput;
+      turnIndex?: number;
+      totalTurns?: number;
+      previousLines?: PreviousLineInput[];
+    };
 
     const speakerProfiles = (speakers || Object.values(STAKEHOLDER_PROFILES))
-      .map((s: any) => {
+      .map((s: SpeakerInput | CharacterProfile) => {
         const profile = STAKEHOLDER_PROFILES[s.name] || s;
-        return `${profile.name} (${profile.title}): ${profile.personality} Speech style: ${profile.speechStyle}`;
+        const personality = "personality" in profile ? profile.personality : "";
+        const speechStyle = "speechStyle" in profile ? profile.speechStyle : "";
+        return `${profile.name} (${profile.title}): ${personality} Speech style: ${speechStyle}`;
       })
       .join("\n\n");
 
@@ -211,11 +288,11 @@ RULES:
 - ${turnIndex === 0 ? "This is the opening line - set the meeting topic." : ""}
 - ${(turnIndex || 0) >= (totalTurns || 8) - 1 ? "This is the last line - wrap up with something light or humorous." : ""}`;
 
-    const messages: any[] = [{ role: "system", content: systemPrompt }];
+    const messages: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
 
     if (previousLines && previousLines.length > 0) {
       const context = previousLines
-        .map((l: any) => `${l.speakerName}: "${l.text}"`)
+        .map((l: PreviousLineInput) => `${l.speakerName}: "${l.text}"`)
         .join("\n");
       messages.push({ role: "user", content: `Previous lines in this meeting:\n${context}\n\nGenerate the next line.` });
     } else {
@@ -235,11 +312,11 @@ RULES:
       return;
     }
 
-    const parsed = JSON.parse(content);
+    const parsed: unknown = JSON.parse(content);
     res.json(parsed);
-  } catch (error: any) {
-    console.error("Meeting dialogue generation error:", error.message);
-    res.status(500).json({ error: "Failed to generate meeting dialogue", details: error.message });
+  } catch (error: unknown) {
+    console.error("Meeting dialogue generation error:", getErrorMessage(error));
+    res.status(500).json({ error: "Failed to generate meeting dialogue", details: getErrorMessage(error) });
   }
 });
 
@@ -247,7 +324,7 @@ const ttsCache = new Map<string, Buffer>();
 
 router.post("/dialogue/tts", async (req, res) => {
   try {
-    const { text, voiceId } = req.body;
+    const { text, voiceId } = req.body as { text?: string; voiceId?: string };
 
     if (!text || !voiceId) {
       res.status(400).json({ error: "text and voiceId are required" });
@@ -295,9 +372,9 @@ router.post("/dialogue/tts", async (req, res) => {
 
     res.set("Content-Type", "audio/mpeg");
     res.send(audioBuffer);
-  } catch (error: any) {
-    console.error("TTS error:", error.message);
-    res.status(500).json({ error: "TTS generation failed", details: error.message });
+  } catch (error: unknown) {
+    console.error("TTS error:", getErrorMessage(error));
+    res.status(500).json({ error: "TTS generation failed", details: getErrorMessage(error) });
   }
 });
 
@@ -312,16 +389,16 @@ router.get("/dialogue/voices", async (_req, res) => {
       return;
     }
 
-    const data = await response.json();
-    const voices = (data as any).voices?.map((v: any) => ({
+    const data = (await response.json()) as VoicesResponse;
+    const voices = (data.voices || []).map((v: VoiceInfo) => ({
       voiceId: v.voice_id,
       name: v.name,
       category: v.category,
-    })) || [];
+    }));
 
     res.json({ voices });
-  } catch (error: any) {
-    console.error("Voices fetch error:", error.message);
+  } catch (error: unknown) {
+    console.error("Voices fetch error:", getErrorMessage(error));
     res.status(500).json({ error: "Failed to fetch voices" });
   }
 });
