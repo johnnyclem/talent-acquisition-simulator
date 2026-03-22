@@ -44,13 +44,13 @@ A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama b
 ### Game Architecture
 - **State management**: Zustand store (`src/game/store.ts`) - Full game state with perks, achievements, legal events, save/load
 - **Game data**: `src/game/data.ts` - Candidate pools, meeting scripts (6 rotating sets), legal events (8), interview dialogues, endings (5), lore codex
-- **3D Environment**: `src/game/OfficeEnvironment.tsx` - Office with desk area, meeting room, interview room, break room, HR hallway, cat bowl, day/night lighting
+- **3D Environment**: `src/game/OfficeEnvironment.tsx` - Bright office with desk area, meeting room, interview room, break room, HR hallway, open floor desks, placeholder character models (capsule body + sphere head NPCs), office props (coffee mugs, paper stacks, laptops, water bottles, water cooler, wall art), office cat, plants, whiteboard with marker scribbles, hemisphere + directional lighting
 - **Camera**: `src/game/CameraController.tsx` - Smooth lerp-based transitions, camera shake on objections
 
 ### Game Phases (core loop)
 1. **Title Screen** (`TitleScreen.tsx`) - Start, Load Save, New Game+
 2. **Desk Phase** (`DeskPhase.tsx`) - Email client (with reply options affecting morale), candidate pipeline (search/filter/archive), job posting (generates real candidates), daily email spawner, follow-up emails, tutorial overlay
-3. **Meeting Phase** (`MeetingPhase.tsx`) - QTE focus mechanic, daydream bonus QTE, "nodded off" failure state, memory match mini-panel, 6 rotating meeting script sets, meditation perk slows focus drain, tutorial overlay
+3. **Meeting Phase** (`MeetingPhase.tsx`) - Auto-advancing rapid-fire dialogue (3.5s per line), QTE focus mechanic, memory match mini-panel, Aaron Sorkin-style corporate blowhard AI dialogue, progress bar, tutorial overlay
 4. **Interview Phase** (`InterviewPhase.tsx`) - Phoenix Wright-style dialogue with evidence board, objection system (camera shake), relationship meter, salary negotiation mini-game with counter-offers, post-interview debrief UI, inappropriate flag system (3 flags = HR event), tutorial overlay, generic interview generator for dynamically generated candidates
 5. **Wrap-up Phase** (`WrapupPhase.tsx`) - Daily metrics review, pipeline summary, perk shop (8 perks), legal events deck (8 events), weekly score calculator, save game, new candidate spawning at end of week
 6. **Game Over** (`GameOverScreen.tsx`) - 5 narrative endings, achievements panel (12), lore codex, credits screen, New Game+ option
@@ -81,7 +81,7 @@ A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama b
   - `POST /api/dialogue/tts` - ElevenLabs TTS voice acting (model: `eleven_turbo_v2_5`)
   - `GET /api/dialogue/voices` - List available ElevenLabs voices
 - **OpenAI**: via Replit AI Integrations proxy (`gpt-4o-mini`), env vars: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`
-- **ElevenLabs**: via Replit Connector proxy (`connectors.proxy("elevenlabs", ...)`)
+- **ElevenLabs**: Direct API calls to `https://api.elevenlabs.io` using `ELEVENLABS_API_KEY` env secret (Replit connector proxy doesn't support POST)
 - **Voice Map**: Dana Whitfield=`21m00Tcm4TlvDq8ikWAM`, Marcus Chen=`29vD33N1CtxCmqQRPOHJ`, Priya Sharma=`EXAVITQu4vr4xnSDxMaL`, candidates=`pNInz6obpgDQGcFmaJgB`, narrator=`onwK4e9ZLuTAKqWW03F9`
 - **Audio**: Mute toggle in HUD, `audioMuted`/`audioVolume` in store, blob URL caching
 - **Fallback**: All AI calls have local static fallback so game never freezes

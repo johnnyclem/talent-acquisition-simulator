@@ -13,13 +13,13 @@ function Floor() {
 }
 
 function FloorTiles() {
-  const tiles: JSX.Element[] = [];
-  for (let x = -28; x <= 28; x += 4) {
-    for (let z = -22; z <= 18; z += 4) {
+  const tiles: React.JSX.Element[] = [];
+  for (let x = -24; x <= 24; x += 8) {
+    for (let z = -20; z <= 16; z += 8) {
       tiles.push(
         <mesh key={`${x}-${z}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.001, z]}>
-          <planeGeometry args={[3.9, 3.9]} />
-          <meshStandardMaterial color={(x + z) % 8 === 0 ? "#d4ccc2" : "#c0b8ae"} />
+          <planeGeometry args={[7.8, 7.8]} />
+          <meshStandardMaterial color={(x + z) % 16 === 0 ? "#d4ccc2" : "#c0b8ae"} />
         </mesh>
       );
     }
@@ -211,7 +211,7 @@ function Person({ position, rotation = 0, bodyColor, skinColor = "#e8c4a0", hair
   );
 }
 
-function AnimatedPerson({ position, rotation = 0, bodyColor, skinColor = "#e8c4a0", hairColor = "#3a2a1a", animSpeed = 1 }: PersonProps & { animSpeed?: number }) {
+function AnimatedPerson({ position, rotation = 0, bodyColor, skinColor = "#e8c4a0", hairColor = "#3a2a1a", seated = false, animSpeed = 1 }: PersonProps & { animSpeed?: number }) {
   const groupRef = useRef<THREE.Group>(null);
 
   useFrame(({ clock }) => {
@@ -222,7 +222,7 @@ function AnimatedPerson({ position, rotation = 0, bodyColor, skinColor = "#e8c4a
 
   return (
     <group ref={groupRef}>
-      <Person position={position} rotation={rotation} bodyColor={bodyColor} skinColor={skinColor} hairColor={hairColor} />
+      <Person position={position} rotation={rotation} bodyColor={bodyColor} skinColor={skinColor} hairColor={hairColor} seated={seated} />
     </group>
   );
 }
@@ -525,7 +525,6 @@ function CeilingLights() {
     () => [
       [-10, 5.8, -5], [0, 5.8, -5], [10, 5.8, -5],
       [-10, 5.8, 5], [0, 5.8, 5], [10, 5.8, 5],
-      [-10, 5.8, 0], [0, 5.8, 0], [10, 5.8, 0],
       [-24, 5.8, -5], [24, 5.8, -5],
     ],
     []
@@ -543,7 +542,9 @@ function CeilingLights() {
             <boxGeometry args={[2, 0.05, 0.4]} />
             <meshStandardMaterial color="#ffffff" emissive="#fffff0" emissiveIntensity={0.6} />
           </mesh>
-          <pointLight position={[pos[0], pos[1] - 0.1, pos[2]]} intensity={0.5} distance={10} color="#fff8e8" />
+          {i < 4 && (
+            <pointLight position={[pos[0], pos[1] - 0.1, pos[2]]} intensity={0.4} distance={12} color="#fff8e8" />
+          )}
         </group>
       ))}
     </group>
@@ -578,8 +579,8 @@ function Whiteboard({ position }: { position: [number, number, number] }) {
         <meshStandardMaterial color="#33aa55" transparent opacity={0.15} />
       </mesh>
       {[[-1.0, -0.7, "#cc3333"], [-0.9, -0.7, "#3366cc"], [-0.8, -0.7, "#33aa55"], [-0.7, -0.7, "#333333"]].map(([x, y, c], i) => (
-        <mesh key={i} position={[Number(x), Number(y), 0.035]}>
-          <cylinderGeometry args={[0.02, 0.02, 0.08, 6]} rotation={[Math.PI / 2, 0, 0]} />
+        <mesh key={i} position={[Number(x), Number(y), 0.035]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.02, 0.02, 0.08, 6]} />
           <meshStandardMaterial color={c as string} />
         </mesh>
       ))}
