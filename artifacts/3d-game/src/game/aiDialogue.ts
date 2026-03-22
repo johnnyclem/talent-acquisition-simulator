@@ -59,35 +59,30 @@ export async function generateInterviewDialogue(
   gameState: GameContext,
   playerChoice?: AIDialogueChoice
 ): Promise<AIDialogueResponse> {
-  try {
-    const response = await fetch(`${API_BASE}/dialogue/generate-interview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        candidate: {
-          id: candidate.id,
-          name: candidate.name,
-          role: candidate.role,
-          skills: candidate.skills,
-          salaryAsk: candidate.salaryAsk,
-          experience: candidate.experience,
-          redFlags: candidate.redFlags,
-          hiddenScore: candidate.hiddenScore,
-          resumeHighlights: candidate.resumeHighlights,
-        },
-        conversationHistory,
-        evidence: evidence.map((e) => ({ id: e.id, label: e.label, source: e.source })),
-        gameState,
-        playerChoice,
-      }),
-    });
+  const response = await fetch(`${API_BASE}/dialogue/generate-interview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      candidate: {
+        id: candidate.id,
+        name: candidate.name,
+        role: candidate.role,
+        skills: candidate.skills,
+        salaryAsk: candidate.salaryAsk,
+        experience: candidate.experience,
+        redFlags: candidate.redFlags,
+        hiddenScore: candidate.hiddenScore,
+        resumeHighlights: candidate.resumeHighlights,
+      },
+      conversationHistory,
+      evidence: evidence.map((e) => ({ id: e.id, label: e.label, source: e.source })),
+      gameState,
+      playerChoice,
+    }),
+  });
 
-    if (!response.ok) throw new Error(`API error: ${response.status}`);
-    return await response.json();
-  } catch (error) {
-    console.error("AI dialogue generation failed, using fallback:", error);
-    return generateFallbackResponse(candidate, conversationHistory.length);
-  }
+  if (!response.ok) throw new Error(`API error: ${response.status}`);
+  return await response.json();
 }
 
 export async function generateMeetingLine(
@@ -97,24 +92,14 @@ export async function generateMeetingLine(
   totalTurns: number,
   previousLines: { speakerName: string; text: string }[]
 ): Promise<AIMeetingLine> {
-  try {
-    const response = await fetch(`${API_BASE}/dialogue/generate-meeting`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speakers, gameState, turnIndex, totalTurns, previousLines }),
-    });
+  const response = await fetch(`${API_BASE}/dialogue/generate-meeting`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ speakers, gameState, turnIndex, totalTurns, previousLines }),
+  });
 
-    if (!response.ok) throw new Error(`API error: ${response.status}`);
-    return await response.json();
-  } catch (error) {
-    console.error("AI meeting generation failed, using fallback:", error);
-    return {
-      speakerIndex: turnIndex % speakers.length,
-      text: "Let's continue with the agenda...",
-      factId: null,
-      fact: null,
-    };
-  }
+  if (!response.ok) throw new Error(`API error: ${response.status}`);
+  return await response.json();
 }
 
 const audioCache = new Map<string, string>();

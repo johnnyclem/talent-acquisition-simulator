@@ -117,13 +117,15 @@ export function MeetingPhase() {
   const qteTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const totalTurns = 8;
-  const rawCurrentLine = aiMode
-    ? (aiLines[scriptIndex] || null)
-    : staticScript[scriptIndex];
-  const currentLine = rawCurrentLine
-    ? { speakerIndex: "speakerIndex" in rawCurrentLine ? rawCurrentLine.speakerIndex : (rawCurrentLine as any).speaker as number, text: rawCurrentLine.text, factId: rawCurrentLine.factId }
-    : null;
-  const speaker = currentLine ? MEETING_SPEAKERS[currentLine.speakerIndex] : null;
+  const normalizedLine = (() => {
+    if (aiMode) {
+      const line = aiLines[scriptIndex];
+      return line ? { speakerIndex: line.speakerIndex, text: line.text, factId: line.factId } : null;
+    }
+    const line = staticScript[scriptIndex];
+    return line ? { speakerIndex: line.speaker, text: line.text, factId: line.factId } : null;
+  })();
+  const speaker = normalizedLine ? MEETING_SPEAKERS[normalizedLine.speakerIndex] : null;
   const hasMeditation = getPerkEffect("meditation");
   const drainRate = hasMeditation ? 0.375 : 0.5;
 
@@ -172,12 +174,16 @@ export function MeetingPhase() {
         };
         setAiFacts((prev) => [...prev, newFact]);
 
+        const validCategories = ["requirement", "budget", "timeline", "culture"] as const;
+        const category = validCategories.includes(result.fact.category as typeof validCategories[number])
+          ? (result.fact.category as typeof validCategories[number])
+          : "requirement";
         const currentFacts = useGameStore.getState().meetingFacts;
         useGameStore.setState({
           meetingFacts: [...currentFacts, {
             id: result.factId,
             text: result.fact.text,
-            category: result.fact.category as any,
+            category,
             retained: false,
             speakerIndex: newLine.speakerIndex,
           }],
@@ -260,7 +266,7 @@ export function MeetingPhase() {
         setQTESuccess(true);
         setFocusBar(Math.min(100, focusBar + 15));
 
-        const factId = currentLine?.factId;
+        const factId = normalizedLine?.factId;
         if (factId) {
           const allFacts = useGameStore.getState().meetingFacts;
           const fact = allFacts.find((f) => f.id === factId);
@@ -491,19 +497,19 @@ export function MeetingPhase() {
               <style>{`@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }`}</style>
             </div>
           </div>
-        ) : speaker && currentLine ? (
+        ) : speaker && normalizedLine ? (
           <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: speaker.color }} />
               <div style={{ color: speaker.color, fontSize: 13, fontWeight: 600 }}>{speaker.name}</div>
               <div style={{ color: "#666", fontSize: 11 }}>{speaker.title}</div>
-              {currentLine.factId && (
+              {normalizedLine.factId && (
                 <div style={{ marginLeft: "auto", padding: "2px 8px", background: "#3a2a1a", borderRadius: 4, color: "#c8a878", fontSize: 10, textTransform: "uppercase", letterSpacing: 1 }}>
                   Key Fact
                 </div>
               )}
             </div>
-            <div style={{ color: "#ccc", fontSize: 15, lineHeight: 1.6 }}>{currentLine.text}</div>
+            <div style={{ color: "#ccc", fontSize: 15, lineHeight: 1.6 }}>{normalizedLine.text}</div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
               <div style={{ color: "#555", fontSize: 11 }}>{scriptIndex + 1}/{aiMode ? totalTurns : staticScript.length}</div>
               <button onClick={advanceScript} style={{ padding: "6px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", color: "#aaa", borderRadius: 4, cursor: "pointer", fontSize: 12, fontFamily: "'Courier New', monospace" }}>
