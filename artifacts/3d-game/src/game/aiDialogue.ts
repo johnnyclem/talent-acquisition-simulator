@@ -44,12 +44,28 @@ const CHARACTER_VOICE_MAP: Record<string, string> = {
   "Dana Whitfield": "21m00Tcm4TlvDq8ikWAM",
   "Marcus Chen": "29vD33N1CtxCmqQRPOHJ",
   "Priya Sharma": "EXAVITQu4vr4xnSDxMaL",
-  candidate: "pNInz6obpgDQGcFmaJgB",
   narrator: "onwK4e9ZLuTAKqWW03F9",
 };
 
+const CANDIDATE_VOICES = [
+  "pNInz6obpgDQGcFmaJgB",
+  "21m00Tcm4TlvDq8ikWAM",
+  "EXAVITQu4vr4xnSDxMaL",
+  "29vD33N1CtxCmqQRPOHJ",
+  "onwK4e9ZLuTAKqWW03F9",
+];
+
+function hashName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) {
+    h = ((h << 5) - h + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
 export function getVoiceId(speakerName: string): string {
-  return CHARACTER_VOICE_MAP[speakerName] || CHARACTER_VOICE_MAP.candidate;
+  if (CHARACTER_VOICE_MAP[speakerName]) return CHARACTER_VOICE_MAP[speakerName];
+  return CANDIDATE_VOICES[hashName(speakerName) % CANDIDATE_VOICES.length];
 }
 
 export async function generateInterviewDialogue(

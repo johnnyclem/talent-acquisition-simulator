@@ -187,8 +187,13 @@ export function MeetingPhase() {
     } catch {
       setAiMode(false);
       const meetingData = getMeetingForWeek(week);
+      const existingFacts = useGameStore.getState().meetingFacts;
+      const existingIds = new Set(existingFacts.map((f) => f.id));
+      const newStaticFacts = meetingData.facts
+        .filter((f) => !existingIds.has(f.id))
+        .map((f) => ({ ...f }));
       useGameStore.setState({
-        meetingFacts: meetingData.facts.map((f) => ({ ...f })),
+        meetingFacts: [...existingFacts, ...newStaticFacts],
       });
     } finally {
       setAiLoading(false);
