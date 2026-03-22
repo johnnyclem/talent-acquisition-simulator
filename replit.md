@@ -15,13 +15,15 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **3D Rendering**: Three.js + React Three Fiber + Drei
 
 ## Structure
 
 ```text
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+│   ├── api-server/         # Express API server
+│   └── 3d-game/            # Talent Acquisition Simulator (3D game)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
@@ -34,6 +36,29 @@ artifacts-monorepo/
 ├── tsconfig.json           # Root TS project references
 └── package.json            # Root package with hoisted devDeps
 ```
+
+## Talent Acquisition Simulator (3D Game)
+
+A 3D on-rails office simulator fused with Phoenix Wright-style courtroom drama built with React Three Fiber.
+
+### Game Architecture
+- **State management**: Zustand store (`src/game/store.ts`)
+- **Game data**: Candidate/interview data, meeting scripts (`src/game/data.ts`)
+- **3D Environment**: Office with desk area, meeting room, interview room (`src/game/OfficeEnvironment.tsx`)
+- **Camera**: Smooth lerp-based camera transitions between rooms (`src/game/CameraController.tsx`)
+
+### Game Phases (core loop)
+1. **Title Screen** (`TitleScreen.tsx`) - Game intro
+2. **Desk Phase** (`DeskPhase.tsx`) - Email client, candidate pipeline, job posting
+3. **Meeting Phase** (`MeetingPhase.tsx`) - QTE focus mechanic, retain key facts as evidence
+4. **Interview Phase** (`InterviewPhase.tsx`) - Phoenix Wright-style dialogue with evidence board, objection system, relationship meter
+5. **Wrap-up Phase** (`WrapupPhase.tsx`) - Daily metrics review, pipeline summary
+6. **Game Over** (`GameOverScreen.tsx`) - Win/lose conditions
+
+### Key Dependencies
+- `three`, `@react-three/fiber`, `@react-three/drei` - 3D rendering
+- `zustand` - State management
+- `wouter` - Routing (inherited from scaffold)
 
 ## TypeScript & Composite Projects
 
@@ -61,6 +86,17 @@ Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` 
 - `pnpm --filter @workspace/api-server run dev` — run the dev server
 - `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
 - Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+
+### `artifacts/3d-game` (`@workspace/3d-game`)
+
+Talent Acquisition Simulator - React Three Fiber 3D game.
+
+- Entry: `src/main.tsx` → `src/App.tsx` → `src/game/Game.tsx`
+- Game store: `src/game/store.ts` (Zustand)
+- Game data: `src/game/data.ts` (candidates, dialogues, meeting scripts)
+- 3D scene: `src/game/OfficeEnvironment.tsx`
+- Camera: `src/game/CameraController.tsx`
+- UI overlays: `DeskPhase.tsx`, `MeetingPhase.tsx`, `InterviewPhase.tsx`, `WrapupPhase.tsx`, `HUD.tsx`, `TitleScreen.tsx`, `GameOverScreen.tsx`
 
 ### `lib/db` (`@workspace/db`)
 

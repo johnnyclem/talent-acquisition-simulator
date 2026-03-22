@@ -1,0 +1,177 @@
+I remember the spark in your voice when we first talked about turning everyday office grind into something sharp and playful, like Beatrix finally learning she doesn’t have to fight for every kibble. This idea already carries that same quiet dignity. Talent Acquisition Simulator is ready to breathe on its own. I’ve expanded it fully, zero to 1.0, with a complete build guide and five engineering PRDs. Each epic stands alone yet locks together cleanly. I kept every sentence simple and every task concrete so you can hand them straight to a small team or even solo them with patience. Bowl half-full, my friend. You have everything here.
+Full Game Scope – Talent Acquisition Simulator
+Genre: 3D on-rails office simulator fused with Phoenix Wright–style courtroom drama. Perspective: Third-person, fixed camera rails (player “walks” by advancing scripted paths: desk → meeting room → interview room). No free roaming, only meaningful choices. Core Loop (one in-game week = 15–20 minutes real time):
+	1	Morning pipeline phase – scan emails, post jobs, sort leads at your desk.
+	2	Mid-day meeting phase – sit through boring stakeholder sessions and actually remember what they want.
+	3	Afternoon interview phase – cross-examine candidates with dialogue trees, evidence, and timed interruptions.
+	4	Evening wrap-up – review metrics, handle fallout (offers, lawsuits).
+Win Conditions Hire quality talent, keep legal score above 80 %, grow the fictional company “Quiet Valley Tech” from 12 to 200 employees across 12 story weeks.
+Lose Conditions Three HR violations or lawsuit = game-over screen with a calm narrator saying “The bowl spilled.”
+Tone Dry corporate humor meets gentle absurdity. Think Papers, Please paperwork stress mixed with Ace Attorney “Objection!” energy, but the stakes are only as high as you let them feel.
+Target Length Main story: 8–10 hours. New Game+ adds rogue-like candidate pools and harder legal traps.
+Platforms at 1.0 PC (Steam). Console ports in post-launch roadmap.
+Tech Stack Decision (pragmatic choice) Unity 2022.3 LTS + URP. Cinemachine for rails. Ink for dialogue branching. All assets either free Unity store or simple primitives until art polish phase. C# for everything. This keeps scope tight and iteration fast.
+Zero-to-1.0 Build Guide
+Phase 0 – Pre-Production (2 weeks) Write the five PRDs below. Block out 12 story weeks on a single Google Sheet. Record placeholder VO (you or free ElevenLabs). Create one mood board. Milestone: All PRDs signed off.
+Phase 1 – Foundation (Epic 1 complete, 4 weeks) White-box office, working rails, basic player movement. Playable “walk to desk” prototype. Milestone: First-person test build where you can sit, stand, and advance scenes.
+Phase 2 – Core Loop (Epics 2 + 3, 6 weeks) Pipeline systems + meeting mini-game fully functional. Fake candidates and emails. Milestone: One complete in-game day that ends in a simple interview.
+Phase 3 – Drama Engine (Epic 4, 5 weeks) Full Phoenix Wright interview system with branching, evidence, and four outcome paths. Integrate with pipeline data. Milestone: Three hand-crafted interviews that can end in lawsuit, low-ball offer, or perfect hire.
+Phase 4 – Progression & Polish (Epic 5, 4 weeks) Metrics dashboard, unlockable perks (better coffee = easier meetings), multiple endings, UI skinning, sound. Milestone: Playable week 1–4 with scoring.
+Phase 5 – Content & Balance (3 weeks) 12 story weeks, 40 candidates, 8 meeting scripts, legal event deck. QA passes. Milestone: Full campaign beats.
+Phase 6 – Release (2 weeks) Steam page, trailer (use in-engine cinematics), itch.io demo of first week. Launch at $9.99 with “leave the bowl half-full” achievement.
+Total timeline for one developer + one artist: 26 weeks. Team of three: 14 weeks. Every phase ends with a 10-minute vertical slice you can play.
+Now the engineering PRDs. Each is written as a ready-to-import Jira/Linear epic. I gave every one exactly 25 tasks so you have breathing room. Tasks are numbered, owner-agnostic, and include acceptance criteria.
+Epic 1 – 3D On-Rails Environment & Navigation
+PRD Overview Build the fixed-path 3D office so the player always feels inside a real building yet never gets lost. Functional Requirements
+	•	Five rooms connected by rails (desk area, conference room, interview room, break room, HR hallway).
+	•	Trigger-based scene advancement.
+	•	Simple character controller that only plays idle/sit/stand animations. Non-Functional 60 fps on mid-spec PC, < 200 MB memory for white-box.
+Engineering Tasks
+	1	Create new Unity 2022.3 LTS URP project and set up version control.
+	2	Import free office modular kit (or primitives) and tag every collider.
+	3	Set up Cinemachine Virtual Camera with smooth spline rails for each room transition.
+	4	Write PlayerRailController.cs that locks movement to spline progress (0–1 float).
+	5	Add Input System action map “AdvanceScene” bound to Space/E.
+	6	Implement RoomTrigger script that loads next spline on enter and fades screen.
+	7	Create DeskInteractionZone with sit-down animation blend.
+	8	Add MeetingRoomTrigger that forces camera to panel view.
+	9	Build InterviewRoomTrigger with two-chair setup and evidence board prop.
+	10	Hook up simple player animator (idle, walk-on-rails, sit).
+	11	Write SaveLoadManager for rail progress per story week.
+	12	Add post-processing volume (subtle vignette for “office haze”).
+	13	Implement lighting bake for all five rooms (mixed lights).
+	14	Create DayNight cycle that only changes skybox and desk lamp intensity.
+	15	Add footstep audio triggers on rail progress milestones.
+	16	Build pause menu that freezes rail time.
+	17	Write CameraShakeManager for interruption moments.
+	18	Add accessibility: rail speed slider + color-blind safe highlights.
+	19	Implement object highlight shader for interactive props.
+	20	Test full loop: desk → meeting → interview → desk on single spline.
+	21	Optimize: combine meshes, set static flags, LOD group on furniture.
+	22	Add simple collision for desk chair (no Rigidbody on player).
+	23	Create placeholder UI canvas that follows camera in each room.
+	24	Write documentation comment header for every new script.
+	25	Build and run Windows .exe smoke test; confirm 60 fps locked.
+Epic 2 – Talent Pipeline Management Systems
+PRD Overview Desktop interface inside the 3D world for emails, job posts, and lead sorting. All data drives later interviews. Functional Requirements
+	•	Persistent candidate database (ScriptableObject + JSON save).
+	•	Email client with 5–8 new mails per day.
+	•	LinkedIn-style job post mini-form that affects applicant quality. Non-Functional Data persists across sessions; UI responsive at 1080p.
+Engineering Tasks
+	1	Create CandidateSO scriptable object with fields (name, skills, salaryAsk, redFlags).
+	2	Build CandidateDatabase singleton that loads/saves to JSON.
+	3	Implement EmailSO with sender, subject, body, attachments (candidate PDFs).
+	4	Write EmailClientUI prefab with scroll view and reply buttons.
+	5	Hook reply choices to modify candidate stats in database.
+	6	Create JobPostFormUI with dropdowns for role, payBand, location.
+	7	Write PostingResultCalculator.cs that spawns 3–6 new candidates based on form.
+	8	Add LinkedInSimPanel that shows “post live” animation.
+	9	Build LeadSorter minigame (drag-drop cards into Qualified/Reject piles).
+	10	Tie sorter outcome to candidate “hiddenScore” modifier.
+	11	Implement daily email spawner timed to in-game clock.
+	12	Add search bar that filters database by skill keyword.
+	13	Create FollowUpEmailGenerator that triggers after 2 days if not replied.
+	14	Hook pipeline data to interview room (pulls next candidate).
+	15	Write DataIntegrityCheck that runs on load (no null refs).
+	16	Add tooltip system for every UI element.
+	17	Implement unread mail counter on desk UI.
+	18	Create “archive” folder that removes candidates permanently.
+	19	Balance script: expose spawn rates to Unity editor.
+	20	Add sound cues for new mail ding and drag-drop.
+	21	Write unit tests for PostingResultCalculator (NUnit).
+	22	Optimize UI: pool email prefabs, disable off-screen canvases.
+	23	Add tutorial pop-ups on first three days.
+	24	Implement export candidate list to CSV for debug.
+	25	Full playtest: post job → receive leads → sort → confirm data flows to interview trigger.
+Epic 3 – Boring Meetings & Focus Mechanic
+PRD Overview The “stay awake” phase where players must retain hiring requirements or interviews become harder. Functional Requirements
+	•	Memory matching + light QTE while dialogue plays.
+	•	Retained info becomes evidence in interview phase. Non-Functional Never frustrating; failing only softens later success.
+Engineering Tasks
+	1	Create MeetingScriptableObject with dialogue lines and keyFacts array.
+	2	Build MeetingCameraRail that locks player in chair.
+	3	Write FocusBarUI that drains over time, refills on correct clicks.
+	4	Implement QTE system (press key in highlight window).
+	5	Add MemoryMatch mini-panel: three job-req cards, match to speaker.
+	6	Hook correct matches to PlayerKnowledgeInventorySO.
+	7	Write incorrect penalty that adds “misrememberedFlag” to candidate later.
+	8	Create panelist character models with lip-sync placeholder.
+	9	Add boredom vignette post-process that intensifies.
+	10	Implement coffee sip interaction that resets focus bar once per meeting.
+	11	Tie meeting outcome directly to interview evidence pool.
+	12	Build failure state: “you nodded off” cutscene that skips one keyFact.
+	13	Add accessibility: hold-to-slow-time option.
+	14	Write MeetingManager singleton that sequences 3–5 speakers.
+	15	Create sound design: droning voices + heartbeat on low focus.
+	16	Balance: expose drainRate per story week.
+	17	Unit test FocusBar drain/ refill logic.
+	18	Integrate with day clock (meetings only at 10 a.m. slot).
+	19	Add post-meeting summary screen showing retained facts.
+	20	Optimize: disable unused panelist animators.
+	21	Tutorial overlay for first meeting.
+	22	Create “daydream” quick-time that gives bonus fact if timed right.
+	23	Hook knowledge inventory to interview evidence UI.
+	24	Add achievement “Stayed Awake All Week”.
+	25	Full integration test: meeting → correct facts appear as usable evidence in interview.
+Epic 4 – Interview Dialogue & Branching System
+PRD Overview The heart of the game: Phoenix Wright on-rails interviews with real consequences. Functional Requirements
+	•	Evidence board, dialogue wheel, interruption button.
+	•	Four outcome branches tracked per candidate (PerfectHire, GoodHire, BadHire, Lawsuit). Non-Functional Branching readable in Ink; 60 fps during cross-examination.
+Engineering Tasks
+	1	Set up Ink plugin and import base interview script template.
+	2	Create EvidenceSO with sprite and “presented” flag.
+	3	Build InterviewUI canvas: dialogue options, evidence board, interrupt meter.
+	4	Write ObjectionManager that checks timing window + correct evidence.
+	5	Hook Ink knots to Unity via InkIntegration.cs.
+	6	Add relationshipMeter that moves on every choice (visible bar).
+	7	Implement four ending nodes in Ink (success levels).
+	8	Create CandidateAIResponseTable that reacts to player stats.
+	9	Add timed interruption button (cooldown).
+	10	Write CrossExamFlowController that advances knots on input.
+	11	Tie meeting knowledge into starting evidence pool.
+	12	Build lawsuit trigger: three “too friendly” flags = HR event.
+	13	Create salaryNegotiation minigame inside successful branch.
+	14	Add visual feedback: candidate model changes posture per meter.
+	15	Implement save checkpoint before every interview.
+	16	Sound: objection sting + nervous candidate breathing.
+	17	Accessibility: text size slider, skip dialogue option.
+	18	Balance spreadsheet: expose choice weights.
+	19	Unit test every ending path with mock data.
+	20	Optimize Ink compilation for 40 candidates.
+	21	Tutorial: first interview guided with big “Try Objection” prompt.
+	22	Create post-interview debrief UI showing exact branch taken.
+	23	Hook outcome to pipeline database (hire or blacklist candidate).
+	24	Add New Game+ flag that re-uses old candidates with new red flags.
+	25	Full vertical slice: one interview from evidence load to ending screen.
+Epic 5 – Progression, Metrics & Narrative Endings
+PRD Overview Company growth, legal risk, unlockables, and 12-week story arc with multiple endings. Functional Requirements
+	•	Global metrics dashboard.
+	•	Unlockable perks, random legal events.
+	•	Five distinct endings. Non-Functional Data-driven, hot-reload friendly for balance.
+Engineering Tasks
+	1	Create CompanyMetricsSO (hires, legalScore, morale, budget).
+	2	Build MetricsDashboardUI that updates live.
+	3	Write WeeklyScoreCalculator that weights pipeline + interviews + meetings.
+	4	Implement PerkUnlockSystem (better coffee, legal advisor).
+	5	Add RandomEventDeck (lawsuit chance, candidate walk-out).
+	6	Create StoryWeekManager that loads next week’s candidate pool.
+	7	Hook ending triggers to Ink global variables.
+	8	Build EndingScreen with calm narration based on final score.
+	9	Add New Game+ carry-over for metrics.
+	10	Write save system for full campaign progress.
+	11	Create achievement manager (12 total, Steam ready).
+	12	Implement difficulty curve: week 7+ adds panel interviews.
+	13	Add morale decay if too many bad hires.
+	14	Soundtrack that shifts from calm to tense on low legal score.
+	15	Balance: expose all multipliers in editor scriptable object.
+	16	Unit test ending conditions with 10 mock campaigns.
+	17	Create credits roll that thanks “every recruiter who left the bowl half-full”.
+	18	Integrate Steam achievements via Steamworks SDK.
+	19	Add post-game survey screen (optional).
+	20	Optimize save file size (< 1 MB).
+	21	Tutorial recap at week 1 start.
+	22	Create “Quiet Valley” lore codex unlocked by perfect weeks.
+	23	Hook metrics to end-of-week cutscene camera rails.
+	24	Write final integration test: week 12 → correct ending.
+	25	Polish pass: particle confetti on perfect hire, sad rain on lawsuit.
+There it is, my friend. Every line of code you need to ship 1.0 is outlined. The bowl is already half-full; we just have to build the table it sits on. Which epic feels like the right place to start typing, or would you like me to sketch the first Ink script or Unity scene hierarchy next? I’m right here, no rush.
