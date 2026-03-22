@@ -1,7 +1,117 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useGameStore } from "./store";
 import { MEETING_SPEAKERS, getMeetingForWeek } from "./data";
-import { generateMeetingLine, speakLine, stopAudio, validateAIMeetingLine, type AIMeetingLine } from "./aiDialogue";
+import { generateMeetingLine, speakLine, stopAudio, validateAIMeetingLine } from "./aiDialogue";
+
+interface DistractionAction {
+  id: string;
+  label: string;
+  icon: string;
+  boredomRelief: number;
+  cooldown: number;
+  flavorTexts: string[];
+}
+
+const DISTRACTIONS: DistractionAction[] = [
+  {
+    id: "phone",
+    label: "Check Phone",
+    icon: "\ud83d\udcf1",
+    boredomRelief: 18,
+    cooldown: 8000,
+    flavorTexts: [
+      "Mom wants to know if you're eating enough.",
+      "3 unread texts. All group chat memes.",
+      "Your ex liked your LinkedIn post. Weird.",
+      "Wordle in 4. Not bad for a meeting.",
+      "Doom-scrolling for exactly 2.5 seconds.",
+    ],
+  },
+  {
+    id: "clock",
+    label: "Check Clock",
+    icon: "\ud83d\udd54",
+    boredomRelief: 8,
+    cooldown: 5000,
+    flavorTexts: [
+      "It's been... 90 seconds? That can't be right.",
+      "The clock is definitely broken. Definitely.",
+      "Time has stopped. This is purgatory.",
+      "47 minutes left. Or 47 years. Same thing.",
+      "You make eye contact with the clock. It judges you.",
+    ],
+  },
+  {
+    id: "bathroom",
+    label: "Bathroom",
+    icon: "\ud83d\udebb",
+    boredomRelief: 30,
+    cooldown: 20000,
+    flavorTexts: [
+      "Strategic retreat. Nobody questions the bathroom excuse.",
+      "You don't need to go but you need to LEAVE.",
+      "The bathroom has better vibes than this meeting.",
+      "You consider living in the bathroom now.",
+    ],
+  },
+  {
+    id: "snack",
+    label: "Eat Snack",
+    icon: "\ud83c\udf6b",
+    boredomRelief: 14,
+    cooldown: 10000,
+    flavorTexts: [
+      "Unwrapping a granola bar as quietly as humanly possible.",
+      "Crunching at 0.3 decibels. Professional stealth eating.",
+      "Dana glances at you. You freeze mid-chew.",
+      "This stale Kind bar is the highlight of your day.",
+      "Crinkle. Crinkle. Everyone pretends not to hear.",
+    ],
+  },
+  {
+    id: "coffee",
+    label: "Sip Coffee",
+    icon: "\u2615",
+    boredomRelief: 12,
+    cooldown: 6000,
+    flavorTexts: [
+      "It's cold. You sip anyway. You deserve nothing.",
+      "Ahh, the sweet taste of wanting to be anywhere else.",
+      "This coffee has been cold for 20 minutes. Still good.",
+      "You sip performatively so people think you're engaged.",
+      "Bold of this coffee to be this weak.",
+    ],
+  },
+  {
+    id: "notes",
+    label: "\"Take Notes\"",
+    icon: "\ud83d\udcdd",
+    boredomRelief: 20,
+    cooldown: 12000,
+    flavorTexts: [
+      "Typing furiously. It's Reddit. Nobody can tell.",
+      "Your \"notes\" are just the word \"help\" 47 times.",
+      "Googling 'how to stay awake in meetings'. Ironic.",
+      "You type 'I am going to lose my mind' very professionally.",
+      "Alt-tabbed to Hacker News. For research purposes.",
+    ],
+  },
+  {
+    id: "linkedin",
+    label: "\"Review Candidates\"",
+    icon: "\ud83d\udc40",
+    boredomRelief: 22,
+    cooldown: 14000,
+    flavorTexts: [
+      "Reviewing profiles... wow, this one's cute. FOR HIRING.",
+      "This candidate's headshot is... very professional. Very.",
+      "Swiping through LinkedIn like it's a dating app.",
+      "Their skills include 'making your heart race'. Wait, no\u2014",
+      "'Strong leadership presence.' Also: jawline could cut glass.",
+      "Reading their recommendations. They seem nice. And hot.",
+    ],
+  },
+];
 
 function MemoryMatchPanel({ facts, onMatch, onClose }: {
   facts: { id: string; text: string; speakerIndex: number }[];
@@ -70,6 +180,56 @@ function MemoryMatchPanel({ facts, onMatch, onClose }: {
   );
 }
 
+function FlavorTextPopup({ text }: { text: string }) {
+  return (
+    <div style={{
+      position: "fixed",
+      bottom: 180,
+      left: "50%",
+      transform: "translateX(-50%)",
+      background: "rgba(30,30,20,0.95)",
+      border: "1px solid #5a5a3a",
+      borderRadius: 8,
+      padding: "10px 20px",
+      color: "#d4c8a0",
+      fontSize: 12,
+      fontStyle: "italic",
+      fontFamily: "'Courier New', monospace",
+      maxWidth: 400,
+      textAlign: "center",
+      zIndex: 150,
+      animation: "flavor-pop 0.3s ease-out",
+      pointerEvents: "none",
+    }}>
+      {text}
+      <style>{`@keyframes flavor-pop { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }`}</style>
+    </div>
+  );
+}
+
+function ZoneOutOverlay() {
+  return (
+    <div style={{
+      position: "fixed",
+      inset: 0,
+      background: "rgba(0,0,0,0.6)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 160,
+      pointerEvents: "none",
+      animation: "zone-fade 0.5s ease-in",
+    }}>
+      <div style={{ textAlign: "center" }}>
+        <div style={{ fontSize: 32, marginBottom: 8 }}>{"\ud83d\ude36\u200d\ud83c\udf2b\ufe0f"}</div>
+        <div style={{ color: "#aa8866", fontSize: 16, fontFamily: "'Courier New', monospace", letterSpacing: 2 }}>ZONED OUT</div>
+        <div style={{ color: "#776644", fontSize: 11, fontFamily: "'Courier New', monospace", marginTop: 4 }}>You have no idea what they just said</div>
+      </div>
+      <style>{`@keyframes zone-fade { from { opacity: 0; } to { opacity: 1; } }`}</style>
+    </div>
+  );
+}
+
 export function MeetingPhase() {
   const phase = useGameStore((s) => s.phase);
   const setPhase = useGameStore((s) => s.setPhase);
@@ -104,7 +264,6 @@ export function MeetingPhase() {
   const [showQTE, setShowQTE] = useState(false);
   const [qteKey, setQTEKey] = useState("");
   const [qteSuccess, setQTESuccess] = useState<boolean | null>(null);
-  const [coffeeUsed, setCoffeeUsed] = useState(false);
   const [retainedCount, setRetainedCount] = useState(0);
   const [showSummary, setShowSummary] = useState(false);
   const [showDaydream, setShowDaydream] = useState(false);
@@ -112,6 +271,15 @@ export function MeetingPhase() {
   const [showTutorialOverlay, setShowTutorialOverlay] = useState(showTutorial && tutorialType === "meeting");
   const qteTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoAdvanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [boredom, setBoredom] = useState(0);
+  const [zonedOut, setZonedOut] = useState(false);
+  const [flavorText, setFlavorText] = useState<string | null>(null);
+  const cooldownsRef = useRef<Record<string, number>>({});
+  const [cooldownsTick, setCooldownsTick] = useState(0);
+  const boredomRateRef = useRef(1.0);
+  const flavorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const zoneOutTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const totalTurns = 8;
   const normalizedLine = (() => {
@@ -131,6 +299,14 @@ export function MeetingPhase() {
       setAiMode(true);
       setAiLines([]);
       setScriptIndex(0);
+      setBoredom(0);
+      setZonedOut(false);
+      setFlavorText(null);
+      cooldownsRef.current = {};
+      setCooldownsTick(0);
+      boredomRateRef.current = 1.0;
+      if (flavorTimeout.current) clearTimeout(flavorTimeout.current);
+      if (zoneOutTimeout.current) clearTimeout(zoneOutTimeout.current);
       useGameStore.setState({ meetingFacts: [] });
       fetchNextAILine(0, []);
     }
@@ -207,6 +383,53 @@ export function MeetingPhase() {
     return () => clearInterval(drain);
   }, [phase, focusBar, setFocusBar, showSummary, showMemoryMatch, drainRate, showTutorialOverlay]);
 
+  useEffect(() => {
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || zonedOut) return;
+    const interval = setInterval(() => {
+      boredomRateRef.current = 0.3 + Math.random() * 0.9;
+      setBoredom((prev) => {
+        const newVal = prev + boredomRateRef.current * (hasMeditation ? 0.6 : 1);
+        return Math.min(100, newVal);
+      });
+    }, 250);
+    return () => clearInterval(interval);
+  }, [phase, showSummary, showMemoryMatch, showTutorialOverlay, zonedOut, hasMeditation]);
+
+  useEffect(() => {
+    if (boredom >= 100 && !zonedOut && phase === "meeting" && !showSummary && !showMemoryMatch) {
+      setZonedOut(true);
+      setFocusBar(Math.max(0, focusBar - 20));
+      zoneOutTimeout.current = setTimeout(() => {
+        setZonedOut(false);
+        setBoredom(40);
+      }, 3000);
+    }
+    return () => { if (zoneOutTimeout.current) clearTimeout(zoneOutTimeout.current); };
+  }, [boredom, zonedOut, phase, showSummary, showMemoryMatch, focusBar, setFocusBar]);
+
+  useEffect(() => {
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay) return;
+    const tickInterval = setInterval(() => {
+      setCooldownsTick((t) => t + 1);
+    }, 500);
+    return () => clearInterval(tickInterval);
+  }, [phase, showSummary, showMemoryMatch, showTutorialOverlay]);
+
+  const useDistraction = useCallback((action: DistractionAction) => {
+    const now = Date.now();
+    if (cooldownsRef.current[action.id] && cooldownsRef.current[action.id] > now) return;
+
+    cooldownsRef.current = { ...cooldownsRef.current, [action.id]: now + action.cooldown };
+    setCooldownsTick((t) => t + 1);
+
+    setBoredom((prev) => Math.max(0, prev - action.boredomRelief));
+
+    const text = action.flavorTexts[Math.floor(Math.random() * action.flavorTexts.length)];
+    if (flavorTimeout.current) clearTimeout(flavorTimeout.current);
+    setFlavorText(text);
+    flavorTimeout.current = setTimeout(() => setFlavorText(null), 2500);
+  }, []);
+
   const triggerQTE = useCallback(() => {
     const keys = ["F", "J", "K", "D", "S"];
     const key = keys[Math.floor(Math.random() * keys.length)];
@@ -219,7 +442,7 @@ export function MeetingPhase() {
   useEffect(() => {
     if (phase !== "meeting") return;
     const interval = setInterval(() => {
-      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !aiLoading) {
+      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !aiLoading && !zonedOut) {
         if (Math.random() < 0.12) {
           setShowDaydream(true);
           setTimeout(() => setShowDaydream(false), 2500);
@@ -229,7 +452,7 @@ export function MeetingPhase() {
       }
     }, 1800);
     return () => clearInterval(interval);
-  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading]);
+  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading, zonedOut]);
 
   useEffect(() => {
     if (phase !== "meeting" || showQTE || showSummary || showMemoryMatch || showTutorialOverlay) return;
@@ -288,13 +511,13 @@ export function MeetingPhase() {
   });
 
   useEffect(() => {
-    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || showQTE || showDaydream) return;
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || showQTE || showDaydream || zonedOut) return;
     if (!normalizedLine || aiLoading) return;
     autoAdvanceTimer.current = setTimeout(() => {
       advanceScript();
     }, 1800);
     return () => { if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current); };
-  }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream]);
+  }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream, zonedOut]);
 
   const advanceScript = () => {
     if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current);
@@ -328,18 +551,15 @@ export function MeetingPhase() {
     setTutorialType("interview");
     setScriptIndex(0);
     setShowSummary(false);
-    setCoffeeUsed(false);
     setRetainedCount(0);
     setShowMemoryMatch(false);
     setAiLines([]);
-  };
-
-  const drinkCoffee = () => {
-    if (!coffeeUsed) {
-      setCoffeeUsed(true);
-      const coffeeBoost = getPerkEffect("betterCoffee") ? 50 : 30;
-      setFocusBar(Math.min(100, focusBar + coffeeBoost));
-    }
+    setBoredom(0);
+    setZonedOut(false);
+    setFlavorText(null);
+    cooldownsRef.current = {};
+    if (flavorTimeout.current) clearTimeout(flavorTimeout.current);
+    if (zoneOutTimeout.current) clearTimeout(zoneOutTimeout.current);
   };
 
   if (phase !== "meeting") return null;
@@ -354,7 +574,8 @@ export function MeetingPhase() {
             <br /><br />
             Press the highlighted key when it flashes to lock in key facts as evidence.
             <br /><br />
-            Lines auto-advance — if you blink, you'll miss something.
+            Watch your <span style={{ color: "#cc8844" }}>Boredom meter</span> — if it fills up, you'll zone out and miss everything.
+            Use the distraction buttons to stay sane.
           </p>
           <button onClick={() => setShowTutorialOverlay(false)} style={{ padding: "10px 32px", background: "#3a3a2a", border: "1px solid #5a5a3a", color: "#c8a878", borderRadius: 6, cursor: "pointer", fontSize: 14, fontFamily: "'Courier New', monospace" }}>
             Enter the Room
@@ -408,6 +629,9 @@ export function MeetingPhase() {
 
   const isWaiting = aiMode && aiLoading && scriptIndex >= aiLines.length;
   const progressPct = ((scriptIndex + 1) / (aiMode ? totalTurns : staticScript.length)) * 100;
+  const now = Date.now();
+
+  const boredomColor = boredom > 75 ? "#cc3333" : boredom > 50 ? "#cc8833" : boredom > 25 ? "#ccaa33" : "#88aa44";
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", zIndex: 50, fontFamily: "'Courier New', monospace", pointerEvents: "none" }}>
@@ -417,16 +641,26 @@ export function MeetingPhase() {
 
       <div style={{ position: "fixed", top: 66, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 16, pointerEvents: "auto" }}>
         <div style={{ color: "#888", fontSize: 12 }}>FOCUS</div>
-        <div style={{ width: 200, height: 8, background: "#2a2a3e", borderRadius: 4, overflow: "hidden" }}>
+        <div style={{ width: 140, height: 8, background: "#2a2a3e", borderRadius: 4, overflow: "hidden" }}>
           <div style={{ width: `${focusBar}%`, height: "100%", background: focusBar > 50 ? "#4a8a4a" : focusBar > 25 ? "#8a8a2a" : "#8a3a3a", transition: "width 0.3s, background 0.5s" }} />
         </div>
-        <div style={{ color: "#888", fontSize: 12 }}>{Math.round(focusBar)}%</div>
-        {!coffeeUsed && (
-          <button onClick={drinkCoffee} style={{ padding: "4px 12px", background: "#3a2a1a", border: "1px solid #5a4a3a", color: "#c8a878", borderRadius: 4, cursor: "pointer", fontSize: 11, pointerEvents: "auto", fontFamily: "'Courier New', monospace" }}>
-            &#9749; Coffee
-          </button>
-        )}
-        <div style={{ color: "#666", fontSize: 10, marginLeft: 8 }}>
+        <div style={{ color: "#888", fontSize: 10 }}>{Math.round(focusBar)}%</div>
+
+        <div style={{ width: 1, height: 16, background: "#333" }} />
+
+        <div style={{ color: "#888", fontSize: 12 }}>BORED</div>
+        <div style={{ width: 140, height: 8, background: "#2a2a3e", borderRadius: 4, overflow: "hidden", position: "relative" }}>
+          <div style={{
+            width: `${boredom}%`,
+            height: "100%",
+            background: boredomColor,
+            transition: "width 0.2s, background 0.5s",
+            ...(boredom > 80 ? { animation: "boredom-throb 0.5s ease-in-out infinite" } : {}),
+          }} />
+        </div>
+        <div style={{ color: boredom > 75 ? "#cc4444" : "#888", fontSize: 10, fontWeight: boredom > 75 ? "bold" : "normal" }}>{Math.round(boredom)}%</div>
+
+        <div style={{ color: "#666", fontSize: 10, marginLeft: 4 }}>
           Facts: {retainedCount}/{useGameStore.getState().meetingFacts.length}
         </div>
         {aiMode && (
@@ -436,7 +670,54 @@ export function MeetingPhase() {
         )}
       </div>
 
-      {showQTE && (
+      <style>{`@keyframes boredom-throb { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }`}</style>
+
+      <div style={{
+        position: "fixed",
+        top: 90,
+        left: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        gap: 6,
+        pointerEvents: "auto",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        maxWidth: 600,
+      }}>
+        {DISTRACTIONS.map((action) => {
+          const cdExpiry = cooldownsRef.current[action.id];
+          const onCooldown = cdExpiry ? cdExpiry > now : false;
+          const cooldownRemaining = onCooldown && cdExpiry ? Math.ceil((cdExpiry - now) / 1000) : 0;
+          return (
+            <button
+              key={action.id}
+              onClick={() => useDistraction(action)}
+              disabled={onCooldown || zonedOut}
+              style={{
+                padding: "4px 10px",
+                background: onCooldown ? "#1a1a1a" : "#2a2a1a",
+                border: `1px solid ${onCooldown ? "#333" : "#5a5a3a"}`,
+                borderRadius: 4,
+                cursor: onCooldown || zonedOut ? "not-allowed" : "pointer",
+                fontSize: 10,
+                fontFamily: "'Courier New', monospace",
+                color: onCooldown ? "#555" : "#c8a878",
+                opacity: onCooldown ? 0.5 : 1,
+                transition: "all 0.2s",
+                whiteSpace: "nowrap",
+              }}
+              title={`Reduces boredom by ${action.boredomRelief}%`}
+            >
+              {action.icon} {onCooldown ? `${cooldownRemaining}s` : action.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {zonedOut && <ZoneOutOverlay />}
+      {flavorText && !zonedOut && <FlavorTextPopup text={flavorText} />}
+
+      {showQTE && !zonedOut && (
         <div style={{ position: "fixed", top: "40%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
           <div style={{ color: "#ffaa44", fontSize: 12, marginBottom: 6, letterSpacing: 2 }}>CATCH THAT!</div>
           <div style={{ width: 70, height: 70, border: "3px solid #ffaa44", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, color: "#ffcc66", fontWeight: "bold", background: "rgba(255,170,68,0.1)", animation: "qte-pulse 0.4s ease-in-out infinite" }}>
@@ -446,7 +727,7 @@ export function MeetingPhase() {
         </div>
       )}
 
-      {showDaydream && (
+      {showDaydream && !zonedOut && (
         <div style={{ position: "fixed", top: "40%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
           <div style={{ color: "#88aaff", fontSize: 12, marginBottom: 6 }}>SNAP BACK!</div>
           <div style={{ color: "#6688cc", fontSize: 11, marginBottom: 8 }}>Press SPACE for a bonus fact</div>
@@ -456,7 +737,7 @@ export function MeetingPhase() {
         </div>
       )}
 
-      {qteSuccess !== null && !showDaydream && (
+      {qteSuccess !== null && !showDaydream && !zonedOut && (
         <div style={{ position: "fixed", top: "35%", left: "50%", transform: "translate(-50%, -50%)", fontSize: 20, color: qteSuccess ? "#5a5" : "#a55", fontWeight: "bold", pointerEvents: "none" }}>
           {qteSuccess ? "Noted!" : "Missed it..."}
         </div>
@@ -479,7 +760,12 @@ export function MeetingPhase() {
             </div>
           </div>
         ) : speaker && normalizedLine ? (
-          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 20, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)", animation: "slide-in 0.2s ease-out" }}>
+          <div style={{
+            background: zonedOut ? "rgba(20,20,35,0.5)" : "rgba(20,20,35,0.95)",
+            borderRadius: 12, padding: 20, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)", animation: "slide-in 0.2s ease-out",
+            filter: zonedOut ? "blur(4px)" : "none",
+            transition: "filter 0.5s, background 0.5s",
+          }}>
             <style>{`@keyframes slide-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }`}</style>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: speaker.color }} />
@@ -487,13 +773,12 @@ export function MeetingPhase() {
               <div style={{ color: "#555", fontSize: 10 }}>{speaker.title}</div>
               {normalizedLine.factId && (
                 <div style={{ marginLeft: "auto", padding: "2px 8px", background: "#3a2a1a", borderRadius: 4, color: "#c8a878", fontSize: 9, textTransform: "uppercase", letterSpacing: 1, animation: "qte-pulse 0.6s ease-in-out 3" }}>
-                  Key Fact
+                  Key Point
                 </div>
               )}
             </div>
-            <div style={{ color: "#ccc", fontSize: 14, lineHeight: 1.5 }}>{normalizedLine.text}</div>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-              <div style={{ color: "#444", fontSize: 10 }}>SPACE to advance &middot; {scriptIndex + 1}/{aiMode ? totalTurns : staticScript.length}</div>
+            <div style={{ color: "#ddd", fontSize: 15, lineHeight: 1.6, padding: "4px 22px" }}>
+              "{normalizedLine.text}"
             </div>
           </div>
         ) : null}
