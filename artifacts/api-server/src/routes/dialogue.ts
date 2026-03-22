@@ -1,8 +1,6 @@
 import { Router } from "express";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import OpenAI from "openai";
-import { ReplitConnectors } from "@replit/connectors-sdk";
-
 const router = Router();
 
 const openai = new OpenAI({
@@ -10,8 +8,7 @@ const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
 });
 
-const connectors = new ReplitConnectors();
-
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
 
 interface CharacterProfile {
   name: string;
@@ -340,9 +337,12 @@ router.post("/dialogue/tts", async (req, res) => {
       return;
     }
 
-    const response = await connectors.proxy("elevenlabs", `/v1/text-to-speech/${voiceId}`, {
+    const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "xi-api-key": ELEVENLABS_API_KEY,
+      },
       body: JSON.stringify({
         text,
         model_id: "eleven_turbo_v2_5",
@@ -381,8 +381,9 @@ router.post("/dialogue/tts", async (req, res) => {
 
 router.get("/dialogue/voices", async (_req, res) => {
   try {
-    const response = await connectors.proxy("elevenlabs", "/v1/voices", {
+    const response = await fetch("https://api.elevenlabs.io/v1/voices", {
       method: "GET",
+      headers: { "xi-api-key": ELEVENLABS_API_KEY },
     });
 
     if (!response.ok) {
