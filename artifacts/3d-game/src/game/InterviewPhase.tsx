@@ -144,19 +144,63 @@ function InterviewDebrief({ debrief, onClose }: { debrief: { choices: string[]; 
   );
 }
 
-function AILoadingIndicator() {
+const STALL_LINES_SHORT = [
+  "Oh man, that's a great question. Lemme think...",
+  "You don't pull any punches. Ok, I think I have something.",
+  "Hmm, that's actually... yeah, give me a second.",
+  "Oh! Ok. Yeah. So...",
+  "That's a really good point. Let me collect my thoughts.",
+  "Ha, wow. Nobody's ever asked me that before. Ok...",
+  "Right, right. So the way I'd think about that is...",
+  "Ooh. That's the kind of question that separates the good interviews from the great ones. Alright...",
+  "I love that question. And I'm not just saying that to stall. Ok maybe a little.",
+  "You know what, I actually have a great story for this...",
+  "That's... huh. Let me make sure I answer that properly.",
+  "Ok so, full transparency here...",
+];
+
+const STALL_LINES_LONG = [
+  "Do you mind if I refill my water real quick?",
+  "Do I need a code for the bathroom? ...Just kidding. Mostly.",
+  "Sorry, let me just... *adjusts chair for the third time* ...ok, where were we?",
+  "Can I get one of those coffees? No? Ok, that's fine. That's totally fine.",
+  "I'm going to pretend to check my notes but really I'm buying time.",
+  "Is it hot in here or is it just the interview pressure?",
+  "Quick tangent — is that a real plant or fake? ...Sorry, focusing now.",
+];
+
+function pickStallLine(usedRef: React.MutableRefObject<Set<number>>, long: boolean): string {
+  const pool = long ? STALL_LINES_LONG : STALL_LINES_SHORT;
+  const available = pool.map((_, i) => i).filter((i) => !usedRef.current.has(i + (long ? 100 : 0)));
+  const candidates = available.length > 0 ? available : pool.map((_, i) => i);
+  const idx = candidates[Math.floor(Math.random() * candidates.length)];
+  usedRef.current.add(idx + (long ? 100 : 0));
+  return pool[idx];
+}
+
+function AILoadingIndicator({ stallText }: { stallText: string | null }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px" }}>
-      <div style={{ display: "flex", gap: 4 }}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} style={{
-            width: 6, height: 6, borderRadius: "50%", background: "#c8a878",
-            animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
-          }} />
-        ))}
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 16px" }}>
+      {stallText && (
+        <div style={{ color: "#e6a33e", fontSize: 14, lineHeight: 1.6, fontStyle: "italic", animation: "stall-in 0.3s ease-out" }}>
+          "{stallText}"
+        </div>
+      )}
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", gap: 4 }}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} style={{
+              width: 6, height: 6, borderRadius: "50%", background: "#c8a878",
+              animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
+            }} />
+          ))}
+        </div>
+        <span style={{ color: "#888", fontSize: 12, fontStyle: "italic" }}>{stallText ? "...gathering thoughts" : "Candidate is thinking..."}</span>
       </div>
-      <span style={{ color: "#888", fontSize: 12, fontStyle: "italic" }}>Candidate is thinking...</span>
-      <style>{`@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }`}</style>
+      <style>{`
+        @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+        @keyframes stall-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+      `}</style>
     </div>
   );
 }
@@ -196,6 +240,10 @@ export function InterviewPhase() {
   const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
   const conversationHistoryRef = useRef<ConversationTurn[]>([]);
   const [showResponse, setShowResponse] = useState<string | null>(null);
+  const [stallText, setStallText] = useState<string | null>(null);
+  const usedStallLines = useRef<Set<number>>(new Set());
+  const stallEscalationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fetchRequestId = useRef(0);
 
   const [dialogueNodes, setDialogueNodes] = useState<ReturnType<typeof getInterviewDialogue>>([]);
   const [currentNodeIndex, setCurrentNodeIndex] = useState(0);
@@ -236,42 +284,91 @@ export function InterviewPhase() {
     return () => {
       abortRef.current = true;
       stopAudio();
+      if (stallEscalationTimer.current) clearTimeout(stallEscalationTimer.current);
     };
+  }, []);
+
+  const cleanupStall = useCallback(() => {
+    if (stallEscalationTimer.current) {
+      clearTimeout(stallEscalationTimer.current);
+      stallEscalationTimer.current = null;
+    }
+    setStallText(null);
+    stopAudio();
   }, []);
 
   const fetchAIResponse = useCallback(async (candidate: typeof currentCandidate, playerChoice?: AIDialogueChoice, explicitHistory?: ConversationTurn[]) => {
     if (!candidate) return;
+
+    fetchRequestId.current += 1;
+    const thisRequestId = fetchRequestId.current;
+
     setAiLoading(true);
+
+    if (playerChoice) {
+      const stall = pickStallLine(usedStallLines, false);
+      setStallText(stall);
+
+      const store = useGameStore.getState();
+      const vol = store.audioMuted ? 0 : store.audioVolume;
+      if (vol > 0) {
+        speakLine(stall, candidate.name, vol);
+      }
+
+      if (stallEscalationTimer.current) clearTimeout(stallEscalationTimer.current);
+      stallEscalationTimer.current = setTimeout(() => {
+        if (fetchRequestId.current !== thisRequestId) return;
+        const longStall = pickStallLine(usedStallLines, true);
+        setStallText(longStall);
+        const s = useGameStore.getState();
+        const v = s.audioMuted ? 0 : s.audioVolume;
+        if (v > 0) {
+          speakLine(longStall, candidate.name, v);
+        }
+      }, 5000);
+    }
+
     try {
       const history = explicitHistory ?? conversationHistoryRef.current;
       const store = useGameStore.getState();
       const gameState = { week: store.week, day: store.day, employees: store.employees, budget: store.budget, morale: store.morale, legalScore: store.legalScore };
       const rawResponse = await generateInterviewDialogue(candidate, history, store.evidence, gameState, playerChoice);
-      if (abortRef.current) return;
+
+      if (abortRef.current || fetchRequestId.current !== thisRequestId) return;
 
       if (!validateAIDialogueResponse(rawResponse)) {
         throw new Error("Invalid AI response structure");
       }
 
+      cleanupStall();
       setAiResponse(rawResponse);
+      setShowResponse(null);
 
       const volume = store.audioMuted ? 0 : store.audioVolume;
       if (rawResponse.candidateDialogue && volume > 0) {
         speakLine(rawResponse.candidateDialogue, candidate.name, volume);
       }
     } catch {
+      if (fetchRequestId.current !== thisRequestId) return;
+      cleanupStall();
       setAiMode(false);
       const nodes = getInterviewDialogue(candidate.id);
       setDialogueNodes(nodes);
       setCurrentNodeIndex(0);
     } finally {
-      setAiLoading(false);
+      if (fetchRequestId.current === thisRequestId) {
+        setAiLoading(false);
+      }
     }
-  }, []);
+  }, [cleanupStall]);
 
   const startInterview = useCallback((candidateId: string) => {
     setCurrentCandidate(candidateId);
     setShowResponse(null);
+    setStallText(null);
+    usedStallLines.current = new Set();
+    if (stallEscalationTimer.current) clearTimeout(stallEscalationTimer.current);
+    fetchRequestId.current += 1;
     setInterviewComplete(false);
     setSelectingCandidate(false);
     setChoicesMade([]);
@@ -322,25 +419,26 @@ export function InterviewPhase() {
       updateMetrics({ legalScore: legalScore - 5 });
     }
 
-    setShowResponse(choice.responseText);
-    const volume = audioMuted ? 0 : audioVolume;
-    if (choice.responseText && volume > 0 && currentCandidate) {
-      speakLine(choice.responseText, currentCandidate.name, volume);
-    }
-
     const newTurn: ConversationTurn = { aiResponse: aiResponse!, playerChoice: choice };
     const newHistory = [...conversationHistory, newTurn];
     setConversationHistory(newHistory);
     conversationHistoryRef.current = newHistory;
 
-    setTimeout(() => {
-      setShowResponse(null);
-      if (aiResponse?.isEnd) {
-        setInterviewComplete(true);
-      } else {
-        fetchAIResponse(currentCandidate, choice, newHistory);
+    setAiResponse(null);
+
+    if (aiResponse?.isEnd) {
+      setShowResponse(choice.responseText);
+      const volume = audioMuted ? 0 : audioVolume;
+      if (choice.responseText && volume > 0 && currentCandidate) {
+        speakLine(choice.responseText, currentCandidate.name, volume);
       }
-    }, 3000);
+      setTimeout(() => {
+        setShowResponse(null);
+        setInterviewComplete(true);
+      }, 3000);
+    } else {
+      fetchAIResponse(currentCandidate, choice, newHistory);
+    }
   };
 
   const handleStaticChoice = (choice: DialogueChoice) => {
@@ -450,6 +548,8 @@ export function InterviewPhase() {
     setCurrentCandidate(null);
     setAiResponse(null);
     setConversationHistory([]);
+    setStallText(null);
+    if (stallEscalationTimer.current) clearTimeout(stallEscalationTimer.current);
   };
 
   const goToWrapup = () => {
@@ -556,7 +656,11 @@ export function InterviewPhase() {
         <div style={{ position: "fixed", bottom: 40, left: "50%", transform: "translateX(-50%)", width: "min(90vw, 650px)", zIndex: 50, fontFamily: "'Courier New', monospace" }}>
           {aiLoading ? (
             <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
-              <AILoadingIndicator />
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: stallText ? 12 : 0 }}>
+                <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#e6a33e" }} />
+                <div style={{ color: "#e6a33e", fontSize: 13, fontWeight: 600 }}>{currentCandidate?.name || "Candidate"}</div>
+              </div>
+              <AILoadingIndicator stallText={stallText} />
             </div>
           ) : aiResponse ? (
             <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
