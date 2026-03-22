@@ -104,15 +104,14 @@ export function MeetingPhase() {
   const [showQTE, setShowQTE] = useState(false);
   const [qteKey, setQTEKey] = useState("");
   const [qteSuccess, setQTESuccess] = useState<boolean | null>(null);
-  const [boredomLevel, setBoredomLevel] = useState(0);
   const [coffeeUsed, setCoffeeUsed] = useState(false);
   const [retainedCount, setRetainedCount] = useState(0);
   const [showSummary, setShowSummary] = useState(false);
-  const [noddedOff, setNoddedOff] = useState(false);
   const [showDaydream, setShowDaydream] = useState(false);
   const [showMemoryMatch, setShowMemoryMatch] = useState(false);
   const [showTutorialOverlay, setShowTutorialOverlay] = useState(showTutorial && tutorialType === "meeting");
   const qteTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoAdvanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const totalTurns = 8;
   const normalizedLine = (() => {
@@ -204,17 +203,9 @@ export function MeetingPhase() {
     if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay) return;
     const drain = setInterval(() => {
       setFocusBar(focusBar - drainRate);
-      setBoredomLevel((b) => Math.min(100, b + 0.3));
     }, 100);
     return () => clearInterval(drain);
   }, [phase, focusBar, setFocusBar, showSummary, showMemoryMatch, drainRate, showTutorialOverlay]);
-
-  useEffect(() => {
-    if (phase === "meeting" && focusBar <= 5 && !noddedOff && !showSummary) {
-      setNoddedOff(true);
-      setTimeout(() => setNoddedOff(false), 3000);
-    }
-  }, [phase, focusBar, noddedOff, showSummary]);
 
   const triggerQTE = useCallback(() => {
     const keys = ["F", "J", "K", "D", "S"];
@@ -222,23 +213,23 @@ export function MeetingPhase() {
     setQTEKey(key);
     setShowQTE(true);
     setQTESuccess(null);
-    qteTimeout.current = setTimeout(() => { setShowQTE(false); setQTESuccess(false); }, 2000);
+    qteTimeout.current = setTimeout(() => { setShowQTE(false); setQTESuccess(false); }, 1500);
   }, []);
 
   useEffect(() => {
     if (phase !== "meeting") return;
     const interval = setInterval(() => {
-      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !noddedOff && !aiLoading) {
-        if (Math.random() < 0.15) {
+      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !aiLoading) {
+        if (Math.random() < 0.12) {
           setShowDaydream(true);
-          setTimeout(() => setShowDaydream(false), 3000);
+          setTimeout(() => setShowDaydream(false), 2500);
         } else {
           triggerQTE();
         }
       }
-    }, 4000);
+    }, 2800);
     return () => clearInterval(interval);
-  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, noddedOff, aiLoading]);
+  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading]);
 
   useEffect(() => {
     if (phase !== "meeting" || showQTE || showSummary || showMemoryMatch || showTutorialOverlay) return;
@@ -268,7 +259,7 @@ export function MeetingPhase() {
             setRetainedCount((c) => c + 1);
           }
         }
-        setTimeout(() => setQTESuccess(null), 800);
+        setTimeout(() => setQTESuccess(null), 600);
       }
     };
     window.addEventListener("keydown", handleKey);
@@ -289,14 +280,24 @@ export function MeetingPhase() {
           addToKnowledge(unretained.text);
           setRetainedCount((c) => c + 1);
         }
-        setTimeout(() => setQTESuccess(null), 800);
+        setTimeout(() => setQTESuccess(null), 600);
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   });
 
+  useEffect(() => {
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || showQTE || showDaydream) return;
+    if (!normalizedLine || aiLoading) return;
+    autoAdvanceTimer.current = setTimeout(() => {
+      advanceScript();
+    }, 3500);
+    return () => { if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current); };
+  }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream]);
+
   const advanceScript = () => {
+    if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current);
     const maxIdx = aiMode ? totalTurns - 1 : staticScript.length - 1;
     if (scriptIndex < maxIdx) {
       const nextIdx = scriptIndex + 1;
@@ -327,10 +328,8 @@ export function MeetingPhase() {
     setTutorialType("interview");
     setScriptIndex(0);
     setShowSummary(false);
-    setBoredomLevel(0);
     setCoffeeUsed(false);
     setRetainedCount(0);
-    setNoddedOff(false);
     setShowMemoryMatch(false);
     setAiLines([]);
   };
@@ -340,7 +339,6 @@ export function MeetingPhase() {
       setCoffeeUsed(true);
       const coffeeBoost = getPerkEffect("betterCoffee") ? 50 : 30;
       setFocusBar(Math.min(100, focusBar + coffeeBoost));
-      setBoredomLevel(Math.max(0, boredomLevel - 20));
     }
   };
 
@@ -352,16 +350,14 @@ export function MeetingPhase() {
         <div style={{ background: "#2a2a1a", border: "1px solid #5a5a3a", borderRadius: 12, padding: 32, maxWidth: 450, textAlign: "center" }}>
           <h3 style={{ color: "#c8a878", fontSize: 18, marginBottom: 12 }}>Stakeholder Meeting</h3>
           <p style={{ color: "#aaa", fontSize: 13, lineHeight: 1.8, marginBottom: 20 }}>
-            Stay focused! Your focus bar drains over time.
+            These people talk fast. Keep up.
             <br /><br />
-            Press the highlighted key when it appears to stay awake and retain key facts.
+            Press the highlighted key when it flashes to lock in key facts as evidence.
             <br /><br />
-            AI-powered stakeholders will discuss hiring priorities based on this week's situation.
-            <br /><br />
-            Retained facts become evidence you can use in interviews.
+            Lines auto-advance — if you blink, you'll miss something.
           </p>
           <button onClick={() => setShowTutorialOverlay(false)} style={{ padding: "10px 32px", background: "#3a3a2a", border: "1px solid #5a5a3a", color: "#c8a878", borderRadius: 6, cursor: "pointer", fontSize: 14, fontFamily: "'Courier New', monospace" }}>
-            Start Meeting
+            Enter the Room
           </button>
         </div>
       </div>
@@ -411,22 +407,15 @@ export function MeetingPhase() {
   }
 
   const isWaiting = aiMode && aiLoading && scriptIndex >= aiLines.length;
+  const progressPct = ((scriptIndex + 1) / (aiMode ? totalTurns : staticScript.length)) * 100;
 
   return (
     <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", zIndex: 50, fontFamily: "'Courier New', monospace", pointerEvents: "none" }}>
-      <div style={{ position: "fixed", inset: 0, background: `rgba(20,15,30,${boredomLevel * 0.005})`, pointerEvents: "none", transition: "background 0.5s" }} />
+      <div style={{ position: "fixed", top: 56, left: 0, right: 0, height: 2, background: "#1a1a2e", zIndex: 100 }}>
+        <div style={{ width: `${progressPct}%`, height: "100%", background: "#c8a878", transition: "width 0.3s" }} />
+      </div>
 
-      {noddedOff && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 300, pointerEvents: "none" }}>
-          <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 36, color: "#8a6a4a", marginBottom: 8 }}>z z z</div>
-            <div style={{ color: "#a88", fontSize: 16 }}>You nodded off...</div>
-            <div style={{ color: "#666", fontSize: 12, marginTop: 8 }}>A key fact slipped away.</div>
-          </div>
-        </div>
-      )}
-
-      <div style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 16, pointerEvents: "auto" }}>
+      <div style={{ position: "fixed", top: 66, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 16, pointerEvents: "auto" }}>
         <div style={{ color: "#888", fontSize: 12 }}>FOCUS</div>
         <div style={{ width: 200, height: 8, background: "#2a2a3e", borderRadius: 4, overflow: "hidden" }}>
           <div style={{ width: `${focusBar}%`, height: "100%", background: focusBar > 50 ? "#4a8a4a" : focusBar > 25 ? "#8a8a2a" : "#8a3a3a", transition: "width 0.3s, background 0.5s" }} />
@@ -449,63 +438,62 @@ export function MeetingPhase() {
 
       {showQTE && (
         <div style={{ position: "fixed", top: "40%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
-          <div style={{ color: "#ffaa44", fontSize: 14, marginBottom: 8 }}>STAY FOCUSED!</div>
-          <div style={{ width: 80, height: 80, border: "3px solid #ffaa44", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, color: "#ffcc66", fontWeight: "bold", background: "rgba(255,170,68,0.1)" }}>
+          <div style={{ color: "#ffaa44", fontSize: 12, marginBottom: 6, letterSpacing: 2 }}>CATCH THAT!</div>
+          <div style={{ width: 70, height: 70, border: "3px solid #ffaa44", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, color: "#ffcc66", fontWeight: "bold", background: "rgba(255,170,68,0.1)", animation: "qte-pulse 0.4s ease-in-out infinite" }}>
             {qteKey}
           </div>
+          <style>{`@keyframes qte-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }`}</style>
         </div>
       )}
 
       {showDaydream && (
         <div style={{ position: "fixed", top: "40%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
-          <div style={{ color: "#88aaff", fontSize: 14, marginBottom: 8 }}>DAYDREAM BONUS!</div>
-          <div style={{ color: "#6688cc", fontSize: 12, marginBottom: 8 }}>Press SPACE to snap back and gain a bonus fact!</div>
-          <div style={{ width: 80, height: 80, border: "3px solid #6688cc", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, color: "#88aaff", background: "rgba(100,130,200,0.1)" }}>
+          <div style={{ color: "#88aaff", fontSize: 12, marginBottom: 6 }}>SNAP BACK!</div>
+          <div style={{ color: "#6688cc", fontSize: 11, marginBottom: 8 }}>Press SPACE for a bonus fact</div>
+          <div style={{ width: 70, height: 70, border: "3px solid #6688cc", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, color: "#88aaff", background: "rgba(100,130,200,0.1)" }}>
             &#9734;
           </div>
         </div>
       )}
 
       {qteSuccess !== null && !showDaydream && (
-        <div style={{ position: "fixed", top: "35%", left: "50%", transform: "translate(-50%, -50%)", fontSize: 24, color: qteSuccess ? "#5a5" : "#a55", fontWeight: "bold", pointerEvents: "none" }}>
-          {qteSuccess ? "Noted!" : "Zoned out..."}
+        <div style={{ position: "fixed", top: "35%", left: "50%", transform: "translate(-50%, -50%)", fontSize: 20, color: qteSuccess ? "#5a5" : "#a55", fontWeight: "bold", pointerEvents: "none" }}>
+          {qteSuccess ? "Noted!" : "Missed it..."}
         </div>
       )}
 
       <div style={{ width: "min(90vw, 700px)", marginBottom: 40, pointerEvents: "auto" }}>
         {isWaiting ? (
-          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 16px" }}>
+          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 20, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px" }}>
               <div style={{ display: "flex", gap: 4 }}>
                 {[0, 1, 2].map((i) => (
                   <div key={i} style={{
                     width: 6, height: 6, borderRadius: "50%", background: "#c8a878",
-                    animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
+                    animation: `pulse 1s ease-in-out ${i * 0.15}s infinite`,
                   }} />
                 ))}
               </div>
-              <span style={{ color: "#888", fontSize: 12, fontStyle: "italic" }}>Stakeholders discussing...</span>
+              <span style={{ color: "#888", fontSize: 11, fontStyle: "italic" }}>Someone's talking over someone...</span>
               <style>{`@keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }`}</style>
             </div>
           </div>
         ) : speaker && normalizedLine ? (
-          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 24, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+          <div style={{ background: "rgba(20,20,35,0.95)", borderRadius: 12, padding: 20, border: "1px solid #333", boxShadow: "0 10px 40px rgba(0,0,0,0.5)", animation: "slide-in 0.2s ease-out" }}>
+            <style>{`@keyframes slide-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }`}</style>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
               <div style={{ width: 10, height: 10, borderRadius: "50%", background: speaker.color }} />
               <div style={{ color: speaker.color, fontSize: 13, fontWeight: 600 }}>{speaker.name}</div>
-              <div style={{ color: "#666", fontSize: 11 }}>{speaker.title}</div>
+              <div style={{ color: "#555", fontSize: 10 }}>{speaker.title}</div>
               {normalizedLine.factId && (
-                <div style={{ marginLeft: "auto", padding: "2px 8px", background: "#3a2a1a", borderRadius: 4, color: "#c8a878", fontSize: 10, textTransform: "uppercase", letterSpacing: 1 }}>
+                <div style={{ marginLeft: "auto", padding: "2px 8px", background: "#3a2a1a", borderRadius: 4, color: "#c8a878", fontSize: 9, textTransform: "uppercase", letterSpacing: 1, animation: "qte-pulse 0.6s ease-in-out 3" }}>
                   Key Fact
                 </div>
               )}
             </div>
-            <div style={{ color: "#ccc", fontSize: 15, lineHeight: 1.6 }}>{normalizedLine.text}</div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
-              <div style={{ color: "#555", fontSize: 11 }}>{scriptIndex + 1}/{aiMode ? totalTurns : staticScript.length}</div>
-              <button onClick={advanceScript} style={{ padding: "6px 20px", background: "rgba(255,255,255,0.05)", border: "1px solid #444", color: "#aaa", borderRadius: 4, cursor: "pointer", fontSize: 12, fontFamily: "'Courier New', monospace" }}>
-                {scriptIndex < (aiMode ? totalTurns - 1 : staticScript.length - 1) ? "Continue [Space]" : "End Meeting"}
-              </button>
+            <div style={{ color: "#ccc", fontSize: 14, lineHeight: 1.5 }}>{normalizedLine.text}</div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+              <div style={{ color: "#444", fontSize: 10 }}>SPACE to advance &middot; {scriptIndex + 1}/{aiMode ? totalTurns : staticScript.length}</div>
             </div>
           </div>
         ) : null}

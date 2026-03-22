@@ -79,22 +79,22 @@ const STAKEHOLDER_PROFILES: Record<string, CharacterProfile> = {
   "Dana Whitfield": {
     name: "Dana Whitfield",
     title: "CEO",
-    personality: "Assertive, strategic, bottom-line focused. Cares about growth metrics and board optics. Occasionally drops dry humor. Impatient with excuses but rewards initiative.",
-    speechStyle: "Direct, clipped sentences. Uses business jargon naturally. Occasionally references board meetings and investor expectations.",
+    personality: "A corporate blowhard who speaks entirely in buzzwords and TED Talk platitudes. Constantly references 'the board,' 'our burn rate,' and 'the Series C narrative.' Treats hiring like a war metaphor. Interrupts people mid-sentence to redirect to her agenda. Occasionally says something accidentally honest and terrifying.",
+    speechStyle: "Machine-gun delivery. Never uses one word when twelve will do. Every sentence sounds like a LinkedIn post come to life. Drops phrases like 'net-net,' 'paradigm-adjacent,' 'move the needle on human capital.' Speaks like she's always five seconds from hanging up on a conference call.",
     voiceId: "21m00Tcm4TlvDq8ikWAM",
   },
   "Marcus Chen": {
     name: "Marcus Chen",
     title: "VP Engineering",
-    personality: "Technical, skeptical, quality-obsessed. Protective of his engineering team. Dislikes rushed hires. Respects competence above all.",
-    speechStyle: "Precise, technical vocabulary. Asks probing follow-up questions. Occasionally sighs when discussing non-technical topics.",
+    personality: "A tech elitist who treats every hiring conversation like a code review. Insufferably precise. Dismisses entire categories of humans with a wave of his hand. Has opinions about whiteboard interviews that border on religious conviction. Passive-aggressively undermines anyone who says 'culture fit.'",
+    speechStyle: "Deadpan, clipped, withering. Uses technical metaphors for human situations ('that candidate is O(n²) at best'). Interrupts with 'Actually—' constantly. Everything is either 'non-trivial' or 'trivial and therefore pointless.' Occasionally mutters something devastating under his breath.",
     voiceId: "29vD33N1CtxCmqQRPOHJ",
   },
   "Priya Sharma": {
     name: "Priya Sharma",
     title: "Head of Product",
-    personality: "Empathetic, user-focused, collaborative. Bridges engineering and business. Values emotional intelligence and culture fit. Champions diversity.",
-    speechStyle: "Warm, inclusive language. Uses 'we' often. References user stories and product roadmap. Occasionally gets passionate about design.",
+    personality: "A relentlessly positive corporate diplomat who weaponizes empathy. Wraps every demand in a compliment sandwich. Uses 'I feel like' to introduce stone-cold ultimatums. Constantly references 'the user' as if they're a deity. Has a vision board she's not embarrassed about. Will fight to the death over the word 'delightful.'",
+    speechStyle: "Fast, upbeat, steamrolling positivity. Pivots from compliment to knife-twist in one breath. Uses phrases like 'love that energy,' 'let's unpack that,' 'from a human-centered lens.' Talks over people while saying 'I just want to build on what you said.' Will use finger quotes IRL.",
     voiceId: "EXAVITQu4vr4xnSDxMaL",
   },
 };
@@ -255,7 +255,9 @@ router.post("/dialogue/generate-meeting", async (req, res) => {
       })
       .join("\n\n");
 
-    const systemPrompt = `You are an AI game master for "Talent Acquisition Simulator." Generate a single line of meeting dialogue.
+    const systemPrompt = `You are a writer on an Aaron Sorkin show generating meeting dialogue for "Talent Acquisition Simulator." This is a COMEDY GAME — the meetings are fast, sharp, and absurd.
+
+TONE: Walk-and-talk energy. Rapid-fire corporate blowhards who speak in overlapping jargon. Every line should make the player think "wait, what did they just say?" It's The West Wing meets Office Space. These people are INTENSE about hiring in a way that's both impressive and unhinged.
 
 MEETING PARTICIPANTS:
 ${speakerProfiles}
@@ -265,26 +267,27 @@ GAME STATE:
 - Company: Quiet Valley Tech (${gameState?.employees || 12} employees, target 200)
 - Budget: $${(gameState?.budget || 500000).toLocaleString()}
 - Morale: ${gameState?.morale || 75}%
-- Current hiring priorities based on week
 
-This is line ${(turnIndex || 0) + 1} of approximately ${totalTurns || 8} in the meeting.
+This is line ${(turnIndex || 0) + 1} of ${totalTurns || 8}. KEEP IT MOVING.
 
-Return a JSON object:
+Return JSON:
 {
-  "speakerIndex": 0-2 (index of who speaks),
-  "text": "The dialogue line (1-2 sentences, in character)",
-  "factId": null or a unique fact ID like "mf-ai-1",
-  "fact": null or { "text": "The key hiring fact", "category": "requirement|budget|timeline|culture" }
+  "speakerIndex": 0-2,
+  "text": "One punchy line. MAX 2 sentences. Funny, sharp, in-character.",
+  "factId": null or "mf-ai-${(turnIndex || 0) + 1}",
+  "fact": null or { "text": "The actual hiring requirement buried in the jargon (stated plainly, 8-15 words)", "category": "requirement|budget|timeline|culture" }
 }
 
-RULES:
-- About 60-75% of lines should contain a key fact (factId + fact object)
-- Facts should be specific hiring requirements, budget constraints, timeline pressures, or culture expectations
-- Vary speakers naturally. The CEO tends to talk about budget and strategy. The VP Engineering talks about technical requirements. Head of Product talks about team culture and user needs.
-- Non-fact lines should be small talk, jokes, or transitions
-- Keep it natural and in-character
-- ${turnIndex === 0 ? "This is the opening line - set the meeting topic." : ""}
-- ${(turnIndex || 0) >= (totalTurns || 8) - 1 ? "This is the last line - wrap up with something light or humorous." : ""}`;
+WRITING RULES:
+- BREVITY IS KING. One line, maybe two short sentences. Never three. These people talk FAST.
+- About 60% of lines embed a real hiring fact inside corporate nonsense
+- The fact.text should be the PLAIN ENGLISH version of what they actually mean (this is what the player retains as evidence)
+- Characters should interrupt, redirect, one-up, and talk past each other
+- Use specific absurd corporate jargon: "synergy debt," "talent pipeline velocity," "cultural load-bearing walls," "headcount runway"
+- Dana treats everything like a board presentation. Marcus responds to everything with withering technical metaphors. Priya weaponizes positivity.
+- ${turnIndex === 0 ? "OPENING: Someone barges in mid-thought, already ranting. No pleasantries." : ""}
+- ${(turnIndex || 0) >= (totalTurns || 8) - 1 ? "CLOSER: End on something accidentally profound or hilariously tone-deaf." : ""}
+- NO generic dialogue. Every line should be quotable. Think: lines people screenshot and share.`;
 
     const messages: ChatCompletionMessageParam[] = [{ role: "system", content: systemPrompt }];
 
