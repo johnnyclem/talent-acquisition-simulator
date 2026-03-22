@@ -3,6 +3,83 @@ import { useGameStore } from "./store";
 import { MEETING_SPEAKERS, getMeetingForWeek } from "./data";
 import { generateMeetingLine, speakLine, stopAudio, validateAIMeetingLine } from "./aiDialogue";
 
+interface InterjectionOption {
+  text: string;
+  tone: "agreeable" | "skeptical" | "chaotic";
+  reaction: string;
+  effects: { focus?: number; boredom?: number; morale?: number };
+}
+
+interface InterjectionSet {
+  options: [InterjectionOption, InterjectionOption, InterjectionOption];
+}
+
+const INTERJECTION_SETS: InterjectionSet[] = [
+  {
+    options: [
+      { text: "Absolutely. That aligns perfectly with our Q3 roadmap.", tone: "agreeable", reaction: "Dana nods approvingly. Marcus looks suspicious.", effects: { focus: 5, morale: 3, boredom: -8 } },
+      { text: "Hold on — have we actually validated that assumption?", tone: "skeptical", reaction: "Priya raises an eyebrow. 'Go on...'", effects: { focus: 12, boredom: 5, morale: -2 } },
+      { text: "Sorry, what? I was thinking about lunch.", tone: "chaotic", reaction: "Dead silence. Marcus writes something in his notebook.", effects: { focus: -5, boredom: -25, morale: -4 } },
+    ],
+  },
+  {
+    options: [
+      { text: "Great point. I'll action that immediately.", tone: "agreeable", reaction: "Dana: 'Love the energy.' You have no idea what you agreed to.", effects: { focus: 3, morale: 4, boredom: -5 } },
+      { text: "I think we're solving the wrong problem here.", tone: "skeptical", reaction: "The room gets quiet. Priya leans forward, interested.", effects: { focus: 15, boredom: 8, morale: -3 } },
+      { text: "Can we take a five-minute break? Asking for a friend.", tone: "chaotic", reaction: "Marcus: 'We started four minutes ago.' Oops.", effects: { focus: -3, boredom: -20, morale: -2 } },
+    ],
+  },
+  {
+    options: [
+      { text: "I completely agree. Synergy is key here.", tone: "agreeable", reaction: "You said 'synergy' unironically. Dana loves it.", effects: { focus: 4, morale: 5, boredom: -6 } },
+      { text: "What does the data actually say about this?", tone: "skeptical", reaction: "Marcus pulls up a spreadsheet. This could take a while.", effects: { focus: 10, boredom: 12, morale: -1 } },
+      { text: "Has anyone considered that this meeting could've been an email?", tone: "chaotic", reaction: "Priya stifles a laugh. Dana is NOT amused.", effects: { focus: -8, boredom: -30, morale: -5 } },
+    ],
+  },
+  {
+    options: [
+      { text: "I'll loop in the relevant stakeholders on that.", tone: "agreeable", reaction: "You ARE the relevant stakeholder. Nobody notices.", effects: { focus: 3, morale: 3, boredom: -5 } },
+      { text: "That timeline seems aggressive. What's the fallback?", tone: "skeptical", reaction: "Dana: 'There is no fallback. That's the point.' Cool cool cool.", effects: { focus: 10, boredom: 6, morale: -2 } },
+      { text: "I just want to say — the new coffee machine is incredible.", tone: "chaotic", reaction: "Marcus: 'This is why I drink at home.' Priya: 'Same.'", effects: { focus: -4, boredom: -22, morale: -3 } },
+    ],
+  },
+  {
+    options: [
+      { text: "Let's table that and circle back in the next standup.", tone: "agreeable", reaction: "Everyone nods. Nothing will ever be circled back to.", effects: { focus: 2, morale: 4, boredom: -4 } },
+      { text: "We tried this last quarter. It didn't work then either.", tone: "skeptical", reaction: "Priya: 'True, but this time we have a slide deck.'", effects: { focus: 12, boredom: 7, morale: -4 } },
+      { text: "Quick question — is the office haunted? I keep hearing things.", tone: "chaotic", reaction: "Marcus looks at the ceiling. 'That's the AC.' Priya: 'Is it though?'", effects: { focus: -6, boredom: -28, morale: -3 } },
+    ],
+  },
+  {
+    options: [
+      { text: "I'll make sure my team is aligned on this.", tone: "agreeable", reaction: "Your 'team' is you and a Slack bot. But they don't know that.", effects: { focus: 3, morale: 3, boredom: -6 } },
+      { text: "Who's actually accountable for this deliverable?", tone: "skeptical", reaction: "Everyone looks at everyone else. Classic.", effects: { focus: 14, boredom: 4, morale: -2 } },
+      { text: "I'm going to be honest, I blacked out for the last thirty seconds.", tone: "chaotic", reaction: "Dana: 'We all did. Keep going.'", effects: { focus: -3, boredom: -24, morale: -2 } },
+    ],
+  },
+  {
+    options: [
+      { text: "This is exactly the kind of cross-functional thinking we need.", tone: "agreeable", reaction: "Buzzword bingo. You just scored a diagonal.", effects: { focus: 4, morale: 5, boredom: -7 } },
+      { text: "Are we accounting for the regulatory implications here?", tone: "skeptical", reaction: "Marcus: 'The what now?' You've stumbled onto something.", effects: { focus: 13, boredom: 9, morale: 0 } },
+      { text: "What if we just... didn't do that?", tone: "chaotic", reaction: "Priya: 'Honestly? Valid.' Dana writes something angry.", effects: { focus: -2, boredom: -20, morale: -4 } },
+    ],
+  },
+  {
+    options: [
+      { text: "I love the direction. Let me draft a follow-up doc.", tone: "agreeable", reaction: "You will never draft that doc. Everyone knows this.", effects: { focus: 2, morale: 4, boredom: -5 } },
+      { text: "Before we move on — does anyone actually believe this will ship on time?", tone: "skeptical", reaction: "The silence speaks volumes. Marcus checks his watch.", effects: { focus: 11, boredom: 6, morale: -3 } },
+      { text: "Sorry, my cat just sent me a text. She's fine. Continue.", tone: "chaotic", reaction: "Priya: 'Your cat texts?' Marcus: 'Mine uses Slack.'", effects: { focus: -5, boredom: -26, morale: -1 } },
+    ],
+  },
+];
+
+function pickInterjectionSet(usedIndices: Set<number>): { set: InterjectionSet; index: number } {
+  const available = INTERJECTION_SETS.map((s, i) => i).filter((i) => !usedIndices.has(i));
+  const pool = available.length > 0 ? available : INTERJECTION_SETS.map((_, i) => i);
+  const idx = pool[Math.floor(Math.random() * pool.length)];
+  return { set: INTERJECTION_SETS[idx], index: idx };
+}
+
 interface DistractionAction {
   id: string;
   label: string;
@@ -281,6 +358,17 @@ export function MeetingPhase() {
   const flavorTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoneOutTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [showInterjection, setShowInterjection] = useState(false);
+  const [interjectionOptions, setInterjectionOptions] = useState<InterjectionOption[]>([]);
+  const [interjectionResult, setInterjectionResult] = useState<{ playerText: string; reaction: string } | null>(null);
+  const linesSinceInterjection = useRef(0);
+  const nextInterjectionAt = useRef(2 + Math.floor(Math.random() * 2));
+  const usedInterjectionSets = useRef<Set<number>>(new Set());
+  const interjectionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const interjectionResultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const interjectionActiveRef = useRef(false);
+  const choiceCommittedRef = useRef(false);
+
   const totalTurns = 8;
   const normalizedLine = (() => {
     if (aiMode) {
@@ -307,6 +395,16 @@ export function MeetingPhase() {
       boredomRateRef.current = 1.0;
       if (flavorTimeout.current) clearTimeout(flavorTimeout.current);
       if (zoneOutTimeout.current) clearTimeout(zoneOutTimeout.current);
+      setShowInterjection(false);
+      setInterjectionOptions([]);
+      setInterjectionResult(null);
+      linesSinceInterjection.current = 0;
+      nextInterjectionAt.current = 2 + Math.floor(Math.random() * 2);
+      usedInterjectionSets.current = new Set();
+      interjectionActiveRef.current = false;
+      choiceCommittedRef.current = false;
+      if (interjectionTimer.current) clearTimeout(interjectionTimer.current);
+      if (interjectionResultTimer.current) clearTimeout(interjectionResultTimer.current);
       useGameStore.setState({ meetingFacts: [] });
       fetchNextAILine(0, []);
     }
@@ -384,7 +482,7 @@ export function MeetingPhase() {
   }, [phase, focusBar, setFocusBar, showSummary, showMemoryMatch, drainRate, showTutorialOverlay]);
 
   useEffect(() => {
-    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || zonedOut) return;
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || zonedOut || showInterjection || !!interjectionResult) return;
     const interval = setInterval(() => {
       boredomRateRef.current = 0.3 + Math.random() * 0.9;
       setBoredom((prev) => {
@@ -393,7 +491,7 @@ export function MeetingPhase() {
       });
     }, 250);
     return () => clearInterval(interval);
-  }, [phase, showSummary, showMemoryMatch, showTutorialOverlay, zonedOut, hasMeditation]);
+  }, [phase, showSummary, showMemoryMatch, showTutorialOverlay, zonedOut, hasMeditation, showInterjection, interjectionResult]);
 
   useEffect(() => {
     if (boredom >= 100 && !zonedOut && phase === "meeting" && !showSummary && !showMemoryMatch) {
@@ -414,6 +512,75 @@ export function MeetingPhase() {
     }, 500);
     return () => clearInterval(tickInterval);
   }, [phase, showSummary, showMemoryMatch, showTutorialOverlay]);
+
+  const triggerInterjection = useCallback(() => {
+    if (interjectionActiveRef.current) return;
+    interjectionActiveRef.current = true;
+    choiceCommittedRef.current = false;
+
+    if (interjectionTimer.current) clearTimeout(interjectionTimer.current);
+    if (interjectionResultTimer.current) clearTimeout(interjectionResultTimer.current);
+
+    const { set, index } = pickInterjectionSet(usedInterjectionSets.current);
+    usedInterjectionSets.current.add(index);
+    setInterjectionOptions([...set.options]);
+    setShowInterjection(true);
+    setInterjectionResult(null);
+
+    interjectionTimer.current = setTimeout(() => {
+      if (choiceCommittedRef.current) return;
+      choiceCommittedRef.current = true;
+      setShowInterjection(false);
+      setInterjectionOptions([]);
+      setInterjectionResult({ playerText: "...", reaction: "You stayed silent. The moment passes." });
+      const curFocus = useGameStore.getState().focusBar;
+      useGameStore.getState().setFocusBar(Math.max(0, curFocus - 5));
+      interjectionResultTimer.current = setTimeout(() => {
+        setInterjectionResult(null);
+        interjectionActiveRef.current = false;
+      }, 2000);
+    }, 4000);
+  }, []);
+
+  const chooseInterjection = useCallback((option: InterjectionOption) => {
+    if (choiceCommittedRef.current) return;
+    choiceCommittedRef.current = true;
+
+    if (interjectionTimer.current) clearTimeout(interjectionTimer.current);
+    if (interjectionResultTimer.current) clearTimeout(interjectionResultTimer.current);
+
+    setShowInterjection(false);
+    setInterjectionOptions([]);
+    setInterjectionResult({ playerText: option.text, reaction: option.reaction });
+
+    const eFocus = option.effects.focus ?? 0;
+    const eBoredom = option.effects.boredom ?? 0;
+    const eMorale = option.effects.morale ?? 0;
+    if (eFocus) {
+      const curFocus = useGameStore.getState().focusBar;
+      useGameStore.getState().setFocusBar(Math.max(0, Math.min(100, curFocus + eFocus)));
+    }
+    if (eBoredom) setBoredom((prev) => Math.max(0, Math.min(100, prev + eBoredom)));
+    if (eMorale) {
+      const store = useGameStore.getState();
+      store.updateMetrics({ morale: Math.max(0, Math.min(100, store.morale + eMorale)) });
+    }
+
+    if (option.tone === "skeptical") {
+      const allFacts = useGameStore.getState().meetingFacts;
+      const unretained = allFacts.find((f) => !f.retained);
+      if (unretained) {
+        retainFact(unretained.id);
+        addToKnowledge(unretained.text);
+        setRetainedCount((c) => c + 1);
+      }
+    }
+
+    interjectionResultTimer.current = setTimeout(() => {
+      setInterjectionResult(null);
+      interjectionActiveRef.current = false;
+    }, 2500);
+  }, [retainFact, addToKnowledge]);
 
   const useDistraction = useCallback((action: DistractionAction) => {
     const now = Date.now();
@@ -442,7 +609,7 @@ export function MeetingPhase() {
   useEffect(() => {
     if (phase !== "meeting") return;
     const interval = setInterval(() => {
-      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !aiLoading && !zonedOut) {
+      if (!showQTE && !showSummary && !showDaydream && !showMemoryMatch && !showTutorialOverlay && !aiLoading && !zonedOut && !showInterjection && !interjectionResult) {
         if (Math.random() < 0.12) {
           setShowDaydream(true);
           setTimeout(() => setShowDaydream(false), 2500);
@@ -452,12 +619,25 @@ export function MeetingPhase() {
       }
     }, 1800);
     return () => clearInterval(interval);
-  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading, zonedOut]);
+  }, [phase, showQTE, showSummary, showDaydream, showMemoryMatch, triggerQTE, showTutorialOverlay, aiLoading, zonedOut, showInterjection, interjectionResult]);
 
   useEffect(() => {
-    if (phase !== "meeting" || showQTE || showSummary || showMemoryMatch || showTutorialOverlay) return;
+    if (phase !== "meeting" || showQTE || showSummary || showMemoryMatch || showTutorialOverlay || showInterjection) return;
+    if (interjectionResult) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === " " || e.key === "Enter") advanceScript();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  });
+
+  useEffect(() => {
+    if (phase !== "meeting" || !showInterjection || interjectionOptions.length === 0) return;
+    const handleKey = (e: KeyboardEvent) => {
+      const idx = parseInt(e.key) - 1;
+      if (idx >= 0 && idx < interjectionOptions.length) {
+        chooseInterjection(interjectionOptions[idx]);
+      }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
@@ -511,16 +691,27 @@ export function MeetingPhase() {
   });
 
   useEffect(() => {
-    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || showQTE || showDaydream || zonedOut) return;
+    if (phase !== "meeting" || showSummary || showMemoryMatch || showTutorialOverlay || showQTE || showDaydream || zonedOut || showInterjection || interjectionResult) return;
     if (!normalizedLine || aiLoading) return;
     autoAdvanceTimer.current = setTimeout(() => {
       advanceScript();
     }, 1800);
     return () => { if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current); };
-  }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream, zonedOut]);
+  }, [phase, scriptIndex, normalizedLine, aiLoading, showSummary, showMemoryMatch, showTutorialOverlay, showQTE, showDaydream, zonedOut, showInterjection, interjectionResult]);
 
   const advanceScript = () => {
     if (autoAdvanceTimer.current) clearTimeout(autoAdvanceTimer.current);
+    if (showInterjection || interjectionResult) return;
+
+    linesSinceInterjection.current += 1;
+
+    if (linesSinceInterjection.current >= nextInterjectionAt.current && scriptIndex < (aiMode ? totalTurns - 2 : staticScript.length - 2)) {
+      linesSinceInterjection.current = 0;
+      nextInterjectionAt.current = 2 + Math.floor(Math.random() * 2);
+      triggerInterjection();
+      return;
+    }
+
     const maxIdx = aiMode ? totalTurns - 1 : staticScript.length - 1;
     if (scriptIndex < maxIdx) {
       const nextIdx = scriptIndex + 1;
@@ -560,6 +751,14 @@ export function MeetingPhase() {
     cooldownsRef.current = {};
     if (flavorTimeout.current) clearTimeout(flavorTimeout.current);
     if (zoneOutTimeout.current) clearTimeout(zoneOutTimeout.current);
+    setShowInterjection(false);
+    setInterjectionOptions([]);
+    setInterjectionResult(null);
+    linesSinceInterjection.current = 0;
+    interjectionActiveRef.current = false;
+    choiceCommittedRef.current = false;
+    if (interjectionTimer.current) clearTimeout(interjectionTimer.current);
+    if (interjectionResultTimer.current) clearTimeout(interjectionResultTimer.current);
   };
 
   if (phase !== "meeting") return null;
@@ -573,6 +772,8 @@ export function MeetingPhase() {
             These people talk fast. Keep up.
             <br /><br />
             Press the highlighted key when it flashes to lock in key facts as evidence.
+            <br /><br />
+            Every few lines, you'll get a chance to <span style={{ color: "#e8c878" }}>interject</span> — choose wisely. Agreeable keeps morale up, skeptical earns you evidence, and chaotic... well.
             <br /><br />
             Watch your <span style={{ color: "#cc8844" }}>Boredom meter</span> — if it fills up, you'll zone out and miss everything.
             Use the distraction buttons to stay sane.
@@ -715,7 +916,99 @@ export function MeetingPhase() {
       </div>
 
       {zonedOut && <ZoneOutOverlay />}
-      {flavorText && !zonedOut && <FlavorTextPopup text={flavorText} />}
+      {flavorText && !zonedOut && !showInterjection && !interjectionResult && <FlavorTextPopup text={flavorText} />}
+
+      {showInterjection && !zonedOut && (
+        <div style={{
+          position: "fixed",
+          bottom: 120,
+          left: "50%",
+          transform: "translateX(-50%)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          pointerEvents: "auto",
+          zIndex: 155,
+          width: "min(90vw, 600px)",
+          animation: "interjection-in 0.3s ease-out",
+        }}>
+          <div style={{ color: "#e8c878", fontSize: 11, textAlign: "center", letterSpacing: 2, marginBottom: 4, textTransform: "uppercase" }}>
+            Your turn to speak
+            <span style={{ color: "#aa8844", fontSize: 9, marginLeft: 8 }}>(1-2-3 or click)</span>
+          </div>
+          {interjectionOptions.map((opt, i) => {
+            const toneColors = { agreeable: "#4a8a4a", skeptical: "#6a8acc", chaotic: "#cc6a4a" };
+            const toneIcons = { agreeable: "\ud83d\ude42", skeptical: "\ud83e\udd28", chaotic: "\ud83e\udd2a" };
+            return (
+              <button
+                key={i}
+                onClick={() => chooseInterjection(opt)}
+                style={{
+                  padding: "10px 16px",
+                  background: "rgba(20,20,35,0.95)",
+                  border: `1px solid ${toneColors[opt.tone]}44`,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  textAlign: "left",
+                  fontFamily: "'Courier New', monospace",
+                  color: "#ddd",
+                  fontSize: 13,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  transition: "all 0.15s",
+                }}
+                onMouseEnter={(e) => {
+                  (e.target as HTMLElement).style.borderColor = toneColors[opt.tone];
+                  (e.target as HTMLElement).style.background = toneColors[opt.tone] + "22";
+                }}
+                onMouseLeave={(e) => {
+                  (e.target as HTMLElement).style.borderColor = toneColors[opt.tone] + "44";
+                  (e.target as HTMLElement).style.background = "rgba(20,20,35,0.95)";
+                }}
+              >
+                <span style={{ fontSize: 10, color: toneColors[opt.tone], fontWeight: "bold", minWidth: 16 }}>[{i + 1}]</span>
+                <span>{toneIcons[opt.tone]}</span>
+                <span style={{ flex: 1 }}>"{opt.text}"</span>
+              </button>
+            );
+          })}
+          <div style={{ height: 3, background: "#2a2a3e", borderRadius: 2, overflow: "hidden", marginTop: 2 }}>
+            <div style={{ height: "100%", background: "#cc8844", animation: "interjection-timer 4s linear forwards" }} />
+          </div>
+          <style>{`
+            @keyframes interjection-in { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+            @keyframes interjection-timer { from { width: 100%; } to { width: 0%; } }
+          `}</style>
+        </div>
+      )}
+
+      {interjectionResult && !zonedOut && (
+        <div style={{
+          position: "fixed",
+          bottom: 120,
+          left: "50%",
+          transform: "translateX(-50%)",
+          pointerEvents: "none",
+          zIndex: 155,
+          width: "min(90vw, 550px)",
+          animation: "interjection-in 0.2s ease-out",
+        }}>
+          <div style={{
+            background: "rgba(20,20,35,0.95)",
+            borderRadius: 8,
+            padding: 16,
+            border: "1px solid #5a5a3a",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#c8a878" }} />
+              <span style={{ color: "#c8a878", fontSize: 12, fontWeight: 600 }}>You</span>
+            </div>
+            <div style={{ color: "#ddd", fontSize: 14, marginBottom: 10 }}>"{interjectionResult.playerText}"</div>
+            <div style={{ color: "#aa9966", fontSize: 12, fontStyle: "italic" }}>{interjectionResult.reaction}</div>
+          </div>
+        </div>
+      )}
 
       {showQTE && !zonedOut && (
         <div style={{ position: "fixed", top: "40%", left: "50%", transform: "translate(-50%, -50%)", textAlign: "center", pointerEvents: "none" }}>
