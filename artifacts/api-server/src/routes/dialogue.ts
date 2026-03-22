@@ -12,18 +12,6 @@ const openai = new OpenAI({
 
 const connectors = new ReplitConnectors();
 
-let elevenLabsProxyFetch: typeof fetch | null = null;
-
-async function getElevenLabsFetch(): Promise<typeof fetch> {
-  if (elevenLabsProxyFetch) return elevenLabsProxyFetch;
-  elevenLabsProxyFetch = connectors.createProxyFetch("elevenlabs");
-  return elevenLabsProxyFetch;
-}
-
-async function elevenLabsFetch(path: string, init: RequestInit): Promise<Response> {
-  const proxyFetch = await getElevenLabsFetch();
-  return proxyFetch(`https://api.elevenlabs.io${path}`, init);
-}
 
 interface CharacterProfile {
   name: string;
@@ -352,7 +340,7 @@ router.post("/dialogue/tts", async (req, res) => {
       return;
     }
 
-    const response = await elevenLabsFetch(`/v1/text-to-speech/${voiceId}`, {
+    const response = await connectors.proxy("elevenlabs", `/v1/text-to-speech/${voiceId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -393,7 +381,7 @@ router.post("/dialogue/tts", async (req, res) => {
 
 router.get("/dialogue/voices", async (_req, res) => {
   try {
-    const response = await elevenLabsFetch("/v1/voices", {
+    const response = await connectors.proxy("elevenlabs", "/v1/voices", {
       method: "GET",
     });
 
